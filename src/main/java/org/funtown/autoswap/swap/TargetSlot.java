@@ -9,7 +9,6 @@ public enum TargetSlot {
     BOOTS      ("autoswap.slot.boots",       8, -1),
     OFFHAND    ("autoswap.slot.offhand",    45, -1),
 
-    
     HELD       ("autoswap.slot.held",       -1, -1),
 
     HOTBAR_1   ("autoswap.slot.hotbar",     36,  0),
@@ -23,9 +22,7 @@ public enum TargetSlot {
     HOTBAR_9   ("autoswap.slot.hotbar",     44,  8);
 
     public final String translationKey;
-    
     public final int    screenSlot;
-    
     public final int    hotbarIndex;
 
     TargetSlot(String translationKey, int screenSlot, int hotbarIndex) {
@@ -34,7 +31,6 @@ public enum TargetSlot {
         this.hotbarIndex    = hotbarIndex;
     }
 
-    
     public boolean isHotbarLike() {
         return this == HELD || hotbarIndex >= 0;
     }

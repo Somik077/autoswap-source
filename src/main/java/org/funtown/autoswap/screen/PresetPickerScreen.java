@@ -1,17 +1,14 @@
 package org.funtown.autoswap.screen;
 
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.input.KeyEvent;
-import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.network.chat.Component;
-import net.minecraft.ChatFormatting;
-import net.minecraft.util.Mth;
 import org.funtown.autoswap.config.ModTranslation;
 import org.funtown.autoswap.config.ServerPresets;
+import org.funtown.autoswap.ui.component.UIButton;
+import org.funtown.autoswap.ui.component.UIScrollArea;
+import org.funtown.autoswap.ui.component.UITextInput;
+import org.funtown.autoswap.ui.font.IconGlyphs;
+import org.funtown.autoswap.ui.render.ColorPalette;
+import org.funtown.autoswap.ui.render.MinecraftDrawAdapter;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -19,98 +16,146 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-public class PresetPickerScreen extends Screen {
+public class PresetPickerScreen extends BaseScreen {
 
-    private static final int ROW_H = 13, PAD = 8;
+    private final Screen parent;
+    private final Consumer<String> callback;
+    private List<ServerPresets.Preset> filtered = new ArrayList<>(ServerPresets.all());
 
-    private final Screen                     parent;
-    private final Consumer<String>           callback;
-    private List<ServerPresets.Preset>       filtered = new ArrayList<>(ServerPresets.all());
-    private EditBox                  searchField;
-    private int                              scroll = 0;
+    private UITextInput searchInput;
+    private UIScrollArea scrollArea;
+    private UIButton cancelBtn;
 
     public PresetPickerScreen(Screen parent, Consumer<String> callback) {
         super(ModTranslation.t("autoswap.screen.preset.title"));
-        this.parent   = parent;
+        this.parent = parent;
         this.callback = callback;
     }
 
     @Override
     protected void init() {
-        searchField = new EditBox(getFont(), width / 2 - 110, PAD + 16, 220, 20,
-                ModTranslation.t("autoswap.screen.picker.search"));
-        searchField.setMaxLength(64);
-        searchField.setHint(ModTranslation.t("autoswap.screen.picker.search")
-                .copy().withStyle(ChatFormatting.DARK_GRAY));
-        searchField.setResponder(q -> {
-            scroll = 0;
-            String query = q.trim().toLowerCase(Locale.ROOT);
-            filtered = new ArrayList<>();
-            for (ServerPresets.Preset p : ServerPresets.all())
-                if (query.isEmpty() || p.name().toLowerCase(Locale.ROOT).contains(query)) filtered.add(p);
-        });
-        addRenderableWidget(searchField);
-        setInitialFocus(searchField);
-        addRenderableWidget(Button.builder(ModTranslation.t("autoswap.screen.picker.cancel"),
-                btn -> minecraft.setScreen(parent)
-        ).bounds(width / 2 - 50, height - PAD - 20, 100, 20).build());
+        float winW = Math.min(width - 24, 340);
+        float winH = Math.min(height - 24, 320);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
+
+        searchInput = new UITextInput(
+                winX + 14, winY + 36, winW - 28, 20,
+                ModTranslation.get("autoswap.screen.picker.search"),
+                q -> {
+                    String query = q.trim().toLowerCase(Locale.ROOT);
+                    filtered = new ArrayList<>();
+                    for (ServerPresets.Preset p : ServerPresets.all()) {
+                        if (query.isEmpty() || p.name().toLowerCase(Locale.ROOT).contains(query)) {
+                            filtered.add(p);
+                        }
+                    }
+                }
+        ).setIcon(IconGlyphs.SEARCH);
+        searchInput.setFocused(true);
+
+        float listY = winY + 62;
+        float listH = winH - 62 - 36;
+        scrollArea = new UIScrollArea(winX + 14, listY, winW - 28, listH);
+
+        cancelBtn = new UIButton(
+                ModTranslation.get("autoswap.screen.picker.cancel"),
+                winX + (winW - 90) / 2.0f, winY + winH - 28, 90, 20,
+                () -> client.setScreen(parent)
+        ).setIcon(IconGlyphs.CLOSE).setVariant(UIButton.Variant.SECONDARY);
     }
 
-    private int listTop()     { return PAD + 16 + 20 + PAD; }
-    private int listBottom()  { return height - PAD - 20 - PAD; }
-    private int visibleRows() { return Math.max(1, (listBottom() - listTop()) / ROW_H); }
-    private int maxScroll()   { return Math.max(0, filtered.size() - visibleRows()); }
-
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
-        ctx.centeredText(getFont(), title, width / 2, PAD, 0xFFFFFFFF);
+    public void render(MinecraftDrawAdapter r, int mouseX, int mouseY, float delta) {
+        float winW = Math.min(width - 24, 340);
+        float winH = Math.min(height - 24, 320);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
 
-        int x = width / 2 - 110;
-        for (int row = 0; row < visibleRows(); row++) {
-            int idx = scroll + row;
-            if (idx >= filtered.size()) break;
-            ServerPresets.Preset p = filtered.get(idx);
-            int y = listTop() + row * ROW_H;
-            boolean hov = mouseX >= x && mouseX < x + 220 && mouseY >= y && mouseY < y + ROW_H;
-            if (hov) ctx.fill(x, y, x + 220, y + ROW_H, 0x40FFFFFF);
-            ctx.text(getFont(), Component.literal(p.name()), x + 3, y + 3, 0xFFFFFFFF);
-            int gw = getFont().width(p.group());
-            ctx.text(getFont(), Component.literal(p.group()), x + 217 - gw, y + 3, 0xFF777777);
+        r.fill(0, 0, width, height, ColorPalette.OVERLAY_BG);
+
+        r.drawRoundedRect(winX, winY, winW, winH, 12.0f, ColorPalette.WINDOW_BG);
+        r.drawRoundedOutline(winX, winY, winW, winH, 12.0f, 1.0f, ColorPalette.BORDER_DEFAULT);
+
+        r.drawText(title, winX + 16, winY + 14, ColorPalette.TEXT_PRIMARY, true);
+
+        searchInput.render(r, mouseX, mouseY, delta);
+
+        float itemH = 20.0f;
+        float totalH = filtered.size() * (itemH + 4.0f);
+        scrollArea.setContentHeight(totalH);
+
+        scrollArea.beginRender(r);
+        float startY = scrollArea.getY() - scrollArea.getScrollOffset();
+
+        for (int i = 0; i < filtered.size(); i++) {
+            ServerPresets.Preset p = filtered.get(i);
+            float iy = startY + i * (itemH + 4.0f);
+
+            if (iy + itemH < scrollArea.getY() || iy > scrollArea.getY() + scrollArea.getHeight()) continue;
+
+            boolean hov = scrollArea.isHovered(mouseX, mouseY) && mouseX >= scrollArea.getX() && mouseX <= scrollArea.getX() + scrollArea.getWidth()
+                    && mouseY >= iy && mouseY <= iy + itemH;
+
+            int bg = hov ? ColorPalette.CARD_BG_HOVER : ColorPalette.CARD_BG;
+            int border = hov ? ColorPalette.BORDER_FOCUS : ColorPalette.BORDER_DEFAULT;
+
+            r.drawRoundedRect(scrollArea.getX(), iy, scrollArea.getWidth(), itemH, 6.0f, bg);
+            r.drawRoundedOutline(scrollArea.getX(), iy, scrollArea.getWidth(), itemH, 6.0f, 1.0f, border);
+
+            r.drawText(p.name(), scrollArea.getX() + 8, iy + 6, hov ? ColorPalette.TEXT_ACCENT : ColorPalette.TEXT_PRIMARY, false);
         }
+
+        scrollArea.endRender(r);
+        scrollArea.render(r, mouseX, mouseY, delta);
+
+        cancelBtn.render(r, mouseX, mouseY, delta);
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
-        if (super.mouseClicked(click, consumed)) return true;
-        double mx = click.x(), my = click.y();
-        int x = width / 2 - 110;
-        if (mx < x || mx >= x + 220) return false;
-        for (int row = 0; row < visibleRows(); row++) {
-            int idx = scroll + row;
-            if (idx >= filtered.size()) break;
-            int y = listTop() + row * ROW_H;
-            if (my >= y && my < y + ROW_H) {
-                callback.accept(filtered.get(idx).name());
-                minecraft.setScreen(parent);
-                return true;
+    public boolean mouseClicked(double mx, double my, int btn) {
+        if (searchInput.mouseClicked(mx, my, btn)) return true;
+        if (cancelBtn.mouseClicked(mx, my, btn)) return true;
+
+        if (scrollArea.isHovered(mx, my)) {
+            float itemH = 20.0f;
+            float startY = scrollArea.getY() - scrollArea.getScrollOffset();
+
+            for (int i = 0; i < filtered.size(); i++) {
+                float iy = startY + i * (itemH + 4.0f);
+                if (mx >= scrollArea.getX() && mx <= scrollArea.getX() + scrollArea.getWidth() && my >= iy && my <= iy + itemH && btn == 0) {
+                    UIButton.playClickSound();
+                    callback.accept(filtered.get(i).name());
+                    client.setScreen(parent);
+                    return true;
+                }
             }
         }
-        return false;
+
+        if (scrollArea.mouseClicked(mx, my, btn)) return true;
+
+        return super.mouseClicked(mx, my, btn);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double h, double v) {
-        scroll = Mth.clamp(scroll - (int) Math.signum(v) * 2, 0, maxScroll());
-        return true;
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (scrollArea.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)) return true;
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
-    public boolean keyPressed(KeyEvent input) {
-        if (InputConstants.getKey(input).getValue() == GLFW.GLFW_KEY_ESCAPE) {
-            minecraft.setScreen(parent);
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (searchInput.keyPressed(keyCode, scanCode, modifiers)) return true;
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            client.setScreen(parent);
             return true;
         }
-        return super.keyPressed(input);
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char chr, int mod) {
+        if (searchInput.charTyped(chr, mod)) return true;
+        return super.charTyped(chr, mod);
     }
 }

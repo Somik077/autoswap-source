@@ -11,6 +11,7 @@ public class AutoSwapMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        
+
     }
 }
+

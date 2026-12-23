@@ -1,5 +1,6 @@
 package org.funtown.autoswap.config;
 
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -14,7 +15,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-
 public class ItemFilter {
 
     public static class EnchantReq {
@@ -25,10 +25,7 @@ public class ItemFilter {
         public EnchantReq(String id, int minLevel) { this.id = id; this.minLevel = minLevel; }
     }
 
-    
     public static final int NO_CMD = -1;
-
-    
     public Integer          cmd                  = null;
     public List<EnchantReq> enchants             = new ArrayList<>();
     public int              minDurabilityPercent = 0;
@@ -40,7 +37,6 @@ public class ItemFilter {
         return cmd == null && (enchants == null || enchants.isEmpty()) && minDurabilityPercent <= 0 && !hasName();
     }
 
-    
     public boolean isOnlyPlain() {
         return cmd != null && cmd == NO_CMD
                 && (enchants == null || enchants.isEmpty()) && minDurabilityPercent <= 0 && !hasName();
@@ -54,6 +50,13 @@ public class ItemFilter {
         c.minDurabilityPercent = minDurabilityPercent;
         c.nameContains         = nameContains == null ? "" : nameContains;
         return c;
+    }
+
+    public void clear() {
+        cmd = null;
+        if (enchants != null) enchants.clear();
+        minDurabilityPercent = 0;
+        nameContains = "";
     }
 
     public boolean matches(ItemStack stack) {
@@ -70,7 +73,6 @@ public class ItemFilter {
         return true;
     }
 
-    
     public int score(ItemStack stack) {
         int s = 0;
         if (enchants != null)
@@ -78,7 +80,6 @@ public class ItemFilter {
         return s + durabilityPercent(stack);
     }
 
-    
     public static int cmdOf(ItemStack stack) {
         CustomModelData c = stack.get(DataComponents.CUSTOM_MODEL_DATA);
         if (c == null) return NO_CMD;
@@ -86,7 +87,6 @@ public class ItemFilter {
         return floats == null || floats.isEmpty() ? NO_CMD : Math.round(floats.get(0));
     }
 
-    
     public static ItemFilter identityOf(ItemStack stack, boolean withEnchants) {
         ItemFilter f = new ItemFilter();
         int c = cmdOf(stack);
@@ -104,7 +104,6 @@ public class ItemFilter {
         return f;
     }
 
-    
     public static ItemFilter fromStack(ItemStack stack) {
         ItemFilter f = new ItemFilter();
         collect(stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY), f);
@@ -113,10 +112,10 @@ public class ItemFilter {
     }
 
     private static void collect(ItemEnchantments comp, ItemFilter into) {
-        for (Holder<Enchantment> holder : comp.keySet()) {
-            Optional<ResourceKey<Enchantment>> key = holder.unwrapKey();
+        for (Object2IntMap.Entry<Holder<Enchantment>> e : comp.entrySet()) {
+            Optional<ResourceKey<Enchantment>> key = e.getKey().unwrapKey();
             if (key.isPresent())
-                into.enchants.add(new EnchantReq(key.get().identifier().toString(), comp.getLevel(holder)));
+                into.enchants.add(new EnchantReq(key.get().identifier().toString(), e.getIntValue()));
         }
     }
 
@@ -143,10 +142,10 @@ public class ItemFilter {
                 : String.valueOf(level);
     }
 
-    private static int durabilityPercent(ItemStack stack) {
+    public static int durabilityPercent(ItemStack stack) {
         if (!stack.isDamageableItem()) return 100;
         int max = stack.getMaxDamage();
-        return max <= 0 ? 100 : (max - stack.getDamageValue()) * 100 / max;
+        return max <= 0 ? 100 : (int) Math.clamp((max - (long) stack.getDamageValue()) * 100 / max, 1, 100);
     }
 
     private static int levelOf(ItemStack stack, String id) {
@@ -156,9 +155,9 @@ public class ItemFilter {
     }
 
     private static int levelIn(ItemEnchantments comp, String id) {
-        for (Holder<Enchantment> holder : comp.keySet()) {
-            Optional<ResourceKey<Enchantment>> key = holder.unwrapKey();
-            if (key.isPresent() && key.get().identifier().toString().equals(id)) return comp.getLevel(holder);
+        for (Object2IntMap.Entry<Holder<Enchantment>> e : comp.entrySet()) {
+            Optional<ResourceKey<Enchantment>> key = e.getKey().unwrapKey();
+            if (key.isPresent() && key.get().identifier().toString().equals(id)) return e.getIntValue();
         }
         return 0;
     }

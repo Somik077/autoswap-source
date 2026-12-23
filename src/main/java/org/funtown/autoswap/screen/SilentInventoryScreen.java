@@ -4,9 +4,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.world.entity.player.Player;
 
-public class HiddenInventoryScreen extends InventoryScreen {
+public class SilentInventoryScreen extends InventoryScreen {
 
-    public HiddenInventoryScreen(Player player) {
+    public SilentInventoryScreen(Player player) {
         super(player);
     }
 

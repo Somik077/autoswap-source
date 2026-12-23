@@ -13,15 +13,13 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
-
 public final class RadialMenu {
 
-    public static final int R_OUT = 84;
-    public static final int R_IN  = 36;
-    public static final int DEAD  = 18;
+    public static final int R_OUT = 76;
+    public static final int R_IN  = 32;
+    public static final int DEAD  = 16;
 
-    private static final double CURSOR_MAX = 64.0;
-    
+    private static final double CURSOR_MAX = 56.0;
     private static final double SENS = 1.2;
 
     private static boolean open;
@@ -36,7 +34,6 @@ public final class RadialMenu {
     public static double  cursorX()     { return curX; }
     public static double  cursorY()     { return curY; }
 
-    
     public static void addDelta(double dx, double dy) {
         curX += dx * SENS;
         curY += dy * SENS;
@@ -57,7 +54,6 @@ public final class RadialMenu {
 
         boolean keyDown = cfg.isKeyDown(client);
 
-        
         if (client.screen != null) {
             open = false;
             prevKey = keyDown;

@@ -1,18 +1,10 @@
 package org.funtown.autoswap.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.funtown.autoswap.config.AutoSwapConfig;
 import org.funtown.autoswap.config.ItemFilter;
@@ -20,187 +12,349 @@ import org.funtown.autoswap.config.ModTranslation;
 import org.funtown.autoswap.config.SwapEntry;
 import org.funtown.autoswap.config.SwapPair;
 import org.funtown.autoswap.swap.SlotDetector;
-
+import org.funtown.autoswap.ui.component.UIButton;
+import org.funtown.autoswap.ui.component.UIScrollArea;
+import org.funtown.autoswap.ui.component.UITextInput;
+import org.funtown.autoswap.ui.font.Fonts;
+import org.funtown.autoswap.ui.font.IconGlyphs;
+import org.funtown.autoswap.ui.render.ColorPalette;
+import org.funtown.autoswap.ui.render.MinecraftDrawAdapter;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 
-public class EditSwapScreen extends Screen {
+public class EditSwapScreen extends BaseScreen {
 
-    private final Screen    parent;
+    private final Screen parent;
     private final SwapEntry entry;
-    private EditBox         labelField;
-    private PairListWidget  pairList;
+
+    private UITextInput labelInput;
+    private UIScrollArea scrollArea;
+    private final List<UIButton> bottomButtons = new ArrayList<>();
 
     public EditSwapScreen(Screen parent, SwapEntry entry) {
         super(ModTranslation.t("autoswap.screen.edit.title"));
-        this.parent = parent; this.entry = entry;
+        this.parent = parent;
+        this.entry = entry;
     }
 
     @Override
     protected void init() {
-        String cur = entry.label.equals("autoswap.entry.default_label") ? "" : entry.label;
-        labelField = new EditBox(getFont(), width/2-110, 18, 220, 20,
-                ModTranslation.t("autoswap.screen.edit.label_placeholder"));
-        labelField.setValue(cur); labelField.setMaxLength(40);
-        labelField.setHint(ModTranslation.t("autoswap.screen.edit.label_placeholder")
-                .copy().withStyle(ChatFormatting.DARK_GRAY));
-        labelField.setResponder(t -> { entry.label = t.isEmpty() ? "autoswap.entry.default_label" : t; AutoSwapConfig.save(); });
-        addRenderableWidget(labelField);
-        pairList = new PairListWidget(minecraft, width, height-80, 48, 44);
-        addRenderableWidget(pairList);
-        addRenderableWidget(Button.builder(ModTranslation.t("autoswap.screen.edit.add_pair"), btn -> {
-            entry.pairs.add(new SwapPair()); AutoSwapConfig.save(); pairList.reload();
-        }).bounds(width/2-102, height-28, 100, 20).build());
-        addRenderableWidget(Button.builder(ModTranslation.t("autoswap.screen.edit.done"), btn -> onClose())
-                .bounds(width/2+2, height-28, 100, 20).build());
+        bottomButtons.clear();
+
+        float winW = Math.min(width - 24, 490);
+        float winH = Math.min(height - 24, 340);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
+
+        String currentLabel = entry.label.equals("autoswap.entry.default_label") ? "" : entry.label;
+        labelInput = new UITextInput(
+                winX + 14, winY + 36, winW - 28, 22,
+                ModTranslation.get("autoswap.screen.edit.label_placeholder"),
+                text -> {
+                    entry.label = text.isEmpty() ? "autoswap.entry.default_label" : text;
+                    AutoSwapConfig.save();
+                }
+        ).setIcon(IconGlyphs.NAME);
+        labelInput.setText(currentLabel);
+
+        float listY = winY + 66;
+        float listH = winH - 66 - 42;
+        scrollArea = new UIScrollArea(winX + 14, listY, winW - 28, listH);
+
+        float btnY = winY + winH - 34;
+        UIButton addPairBtn = new UIButton(
+                ModTranslation.get("autoswap.screen.edit.add_pair"),
+                winX + 14, btnY, 120, 22,
+                () -> {
+                    entry.pairs.add(new SwapPair());
+                    AutoSwapConfig.save();
+                }
+        ).setIcon(IconGlyphs.ADD).setVariant(UIButton.Variant.PRIMARY);
+
+        UIButton doneBtn = new UIButton(
+                ModTranslation.get("autoswap.screen.edit.done"),
+                winX + winW - 14 - 90, btnY, 90, 22,
+                this::close
+        ).setIcon(IconGlyphs.DONE).setVariant(UIButton.Variant.SECONDARY);
+
+        bottomButtons.add(addPairBtn);
+        bottomButtons.add(doneBtn);
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
-        ctx.centeredText(getFont(), title, width/2, 6, 0xFFFFFFFF);
-        if (entry.pairs.isEmpty())
-            ctx.centeredText(getFont(), ModTranslation.t("autoswap.screen.edit.empty"), width/2, height/2-8, 0xFF888888);
+    private record RowLayout(float itemW, float arrowX, float bx, float slotX, float slotW, float delX, float delSize) {}
+
+    private RowLayout rowLayout() {
+        float areaX = scrollArea.getX();
+        float areaW = scrollArea.getWidth();
+        float delSize = 20.0f;
+        float slotW = 86.0f;
+        float fixed = 6 + 22 + 10 + slotW + 8 + delSize + 6;
+        float itemW = Math.max(64.0f, Math.min(110.0f, (areaW - fixed) / 2.0f));
+        float cx = areaX + 6;
+        float arrowX = cx + itemW + 6;
+        float bx = arrowX + 16;
+        float slotX = bx + itemW + 10;
+        float delX = areaX + areaW - 6 - delSize;
+        slotW = Math.max(56.0f, Math.min(slotW, delX - 8 - slotX));
+        return new RowLayout(itemW, arrowX, bx, slotX, slotW, delX, delSize);
     }
 
-    @Override
-    public void onClose() { AutoSwapConfig.save(); minecraft.setScreen(parent); }
+    private boolean isShiftDown() {
+        if (client == null) return false;
+        return InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_LEFT_SHIFT)
+                || InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
+    }
 
     private String filterLabel(ItemFilter f) {
-        String text = (f == null || f.isEmpty())
-                ? ModTranslation.get("autoswap.filter.none")
-                : "⚙ " + f.describe();
-        if (getFont().width(text) <= 92) return text;
-        String t = text;
-        while (!t.isEmpty() && getFont().width(t + "…") > 92) t = t.substring(0, t.length() - 1);
-        return t + "…";
+        if (f == null || f.isEmpty()) {
+            return ModTranslation.get("autoswap.filter.none");
+        }
+        return f.describe();
     }
 
-    private boolean shiftHeld() {
-        if (minecraft == null) return false;
-        return InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_LEFT_SHIFT)
-                || InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
+    @Override
+    public void render(MinecraftDrawAdapter r, int mouseX, int mouseY, float delta) {
+        float winW = Math.min(width - 24, 490);
+        float winH = Math.min(height - 24, 340);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
+
+        r.fill(0, 0, width, height, ColorPalette.OVERLAY_BG);
+
+        r.drawRoundedRect(winX, winY, winW, winH, 12.0f, ColorPalette.WINDOW_BG);
+        r.drawRoundedOutline(winX, winY, winW, winH, 12.0f, 1.0f, ColorPalette.BORDER_DEFAULT);
+
+        r.drawIcon(IconGlyphs.EDIT, winX + 16, winY + 15, 12.0f, Fonts.Type.AUTOSWAP_ICONS, ColorPalette.ACCENT);
+        r.drawText(title, winX + 32, winY + 15, ColorPalette.TEXT_PRIMARY, true);
+
+        labelInput.render(r, mouseX, mouseY, delta);
+
+        float pairCardH = 46.0f;
+        float pairGap = 6.0f;
+        float totalH = entry.pairs.isEmpty() ? 80.0f : entry.pairs.size() * (pairCardH + pairGap);
+        scrollArea.setContentHeight(totalH);
+
+        scrollArea.beginRender(r);
+
+        if (entry.pairs.isEmpty()) {
+            r.drawCenteredText(ModTranslation.t("autoswap.screen.edit.empty"), winX + winW / 2.0f, scrollArea.getY() + 24, ColorPalette.TEXT_MUTED, false);
+        } else {
+            float startY = scrollArea.getY() - scrollArea.getScrollOffset();
+
+            for (int i = 0; i < entry.pairs.size(); i++) {
+                SwapPair pair = entry.pairs.get(i);
+                float cy = startY + i * (pairCardH + pairGap);
+
+                if (cy + pairCardH < scrollArea.getY() || cy > scrollArea.getY() + scrollArea.getHeight()) continue;
+
+                boolean hovered = scrollArea.isHovered(mouseX, mouseY) && mouseX >= scrollArea.getX() && mouseX <= scrollArea.getX() + scrollArea.getWidth()
+                        && mouseY >= cy && mouseY <= cy + pairCardH;
+
+                int bg = hovered ? ColorPalette.CARD_BG_HOVER : ColorPalette.CARD_BG;
+                int border = hovered ? ColorPalette.BORDER_HOVER : ColorPalette.BORDER_DEFAULT;
+
+                r.drawRoundedRect(scrollArea.getX(), cy, scrollArea.getWidth(), pairCardH, 8.0f, bg);
+                r.drawRoundedOutline(scrollArea.getX(), cy, scrollArea.getWidth(), pairCardH, 8.0f, 1.0f, border);
+
+                RowLayout L = rowLayout();
+                float cx = scrollArea.getX() + 6;
+                float itemH = 18.0f;
+                float filterH = 15.0f;
+                float fh = r.getFontHeight();
+
+                drawItemButton(r, hovered, mouseX, mouseY, cx, cy + 4, L.itemW(), itemH, resolveStack(pair.itemId), pair.getItemAName());
+                drawFilterButton(r, hovered, mouseX, mouseY, cx, cy + 26, L.itemW(), filterH, pair.filterA);
+
+                r.drawCenteredIcon(IconGlyphs.SWAP, L.arrowX() + 5, cy + 4 + 18.0f / 2.0f, 11.0f, Fonts.Type.AUTOSWAP_ICONS, ColorPalette.ACCENT);
+
+                drawItemButton(r, hovered, mouseX, mouseY, L.bx(), cy + 4, L.itemW(), itemH, resolveStack(pair.itemId2), pair.getItemBName());
+                drawFilterButton(r, hovered, mouseX, mouseY, L.bx(), cy + 26, L.itemW(), filterH, pair.filterB);
+
+                float slotH = 20.0f;
+                float slotY = cy + 13;
+                boolean slotHov = hovered && mouseX >= L.slotX() && mouseX <= L.slotX() + L.slotW() && mouseY >= slotY && mouseY <= slotY + slotH;
+                r.drawRoundedRect(L.slotX(), slotY, L.slotW(), slotH, 6.0f, slotHov ? ColorPalette.PANEL_BG : ColorPalette.CARD_BG_HOVER);
+                r.drawRoundedOutline(L.slotX(), slotY, L.slotW(), slotH, 6.0f, 1.0f, slotHov ? ColorPalette.ACCENT : ColorPalette.BORDER_DEFAULT);
+                r.drawCenteredText(r.ellipsize(pair.targetSlot.getDisplayName(), L.slotW() - 10.0f), L.slotX() + L.slotW() / 2.0f,
+                        slotY + (slotH - fh) / 2.0f, ColorPalette.TEXT_ACCENT, false);
+
+                float delY = cy + 13;
+                boolean delHov = hovered && mouseX >= L.delX() && mouseX <= L.delX() + L.delSize() && mouseY >= delY && mouseY <= delY + L.delSize();
+                r.drawRoundedRect(L.delX(), delY, L.delSize(), L.delSize(), 6.0f, delHov ? ColorPalette.DANGER_SUBTLE : ColorPalette.INPUT_BG);
+                r.drawRoundedOutline(L.delX(), delY, L.delSize(), L.delSize(), 6.0f, 1.0f, delHov ? ColorPalette.DANGER : ColorPalette.BORDER_DEFAULT);
+                r.drawCenteredIcon(IconGlyphs.DELETE, L.delX() + L.delSize() / 2.0f, delY + L.delSize() / 2.0f, 10.0f, Fonts.Type.AUTOSWAP_ICONS, delHov ? ColorPalette.DANGER : ColorPalette.TEXT_MUTED);
+            }
+        }
+
+        scrollArea.endRender(r);
+        scrollArea.render(r, mouseX, mouseY, delta);
+
+        for (UIButton btn : bottomButtons) {
+            btn.render(r, mouseX, mouseY, delta);
+        }
     }
 
-    class PairListWidget extends ObjectSelectionList<PairListWidget.PairRow> {
+    private void drawItemButton(MinecraftDrawAdapter r, boolean rowHovered, int mx, int my,
+                                float x, float y, float w, float h, ItemStack stack, String name) {
+        boolean hov = rowHovered && mx >= x && mx <= x + w && my >= y && my <= y + h;
+        r.drawRoundedRect(x, y, w, h, 6.0f, hov ? ColorPalette.PANEL_BG : ColorPalette.INPUT_BG);
+        r.drawRoundedOutline(x, y, w, h, 6.0f, 1.0f, hov ? ColorPalette.BORDER_FOCUS : ColorPalette.BORDER_DEFAULT);
+        float textX = x + 8;
+        if (!stack.isEmpty()) {
+            r.drawItem(stack, x + 3, y + (h - 13.6f) / 2.0f, 0.85f);
+            textX = x + 19;
+        }
+        r.drawText(r.ellipsize(name, x + w - 5 - textX), textX, y + (h - r.getFontHeight()) / 2.0f, ColorPalette.TEXT_PRIMARY, false);
+    }
 
-        PairListWidget(Minecraft mc, int w, int h, int top, int itemH) {
-            super(mc, w, h, top, itemH); reload();
+    private void drawFilterButton(MinecraftDrawAdapter r, boolean rowHovered, int mx, int my,
+                                  float x, float y, float w, float h, ItemFilter filter) {
+        boolean hov = rowHovered && mx >= x && mx <= x + w && my >= y && my <= y + h;
+        boolean active = filter != null && !filter.isEmpty();
+        r.drawRoundedRect(x, y, w, h, 5.0f, hov ? ColorPalette.PANEL_BG : ColorPalette.INPUT_BG);
+        r.drawRoundedOutline(x, y, w, h, 5.0f, 1.0f, hov ? ColorPalette.BORDER_FOCUS : (active ? ColorPalette.ACCENT_GLOW : ColorPalette.BORDER_DEFAULT));
+        int color = active ? ColorPalette.ACCENT : (hov ? ColorPalette.TEXT_SECONDARY : ColorPalette.TEXT_MUTED);
+        float iconW = r.getIconWidth(IconGlyphs.FILTER, 9.0f, Fonts.Type.AUTOSWAP_ICONS);
+        String label = filterLabel(filter);
+        float maxTextW = Math.max(10.0f, w - iconW - 12.0f);
+        String shown = r.ellipsize(label, maxTextW);
+        float textW = r.getTextWidth(shown);
+        float totalW = iconW + 6.0f + textW;
+        float startX = x + (w - totalW) / 2.0f;
+        r.drawIcon(IconGlyphs.FILTER, startX, y + (h - r.getFontHeight()) / 2.0f, 9.0f, Fonts.Type.AUTOSWAP_ICONS, color);
+        r.drawText(shown, startX + iconW + 6.0f, y + (h - r.getFontHeight()) / 2.0f, color, false);
+    }
+
+    private ItemStack resolveStack(String id) {
+        if (id == null || id.isEmpty() || "minecraft:air".equals(id)) return ItemStack.EMPTY;
+        try {
+            return BuiltInRegistries.ITEM.getOptional(Identifier.parse(id)).map(ItemStack::new).orElse(ItemStack.EMPTY);
+        } catch (Exception e) {
+            return ItemStack.EMPTY;
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int btn) {
+        if (labelInput.mouseClicked(mx, my, btn)) return true;
+
+        for (UIButton b : bottomButtons) {
+            if (b.mouseClicked(mx, my, btn)) return true;
         }
 
-        void reload() {
-            clearEntries();
-            for (int i = 0; i < entry.pairs.size(); i++) addEntry(new PairRow(entry.pairs.get(i), i));
-        }
+        if (scrollArea.isHovered(mx, my)) {
+            float pairCardH = 46.0f;
+            float pairGap = 6.0f;
+            float startY = scrollArea.getY() - scrollArea.getScrollOffset();
 
-        @Override public int getRowWidth() { return Math.min(width-20, 500); }
+            for (int i = 0; i < entry.pairs.size(); i++) {
+                SwapPair pair = entry.pairs.get(i);
+                float cy = startY + i * (pairCardH + pairGap);
+                if (cy + pairCardH < scrollArea.getY() || cy > scrollArea.getY() + scrollArea.getHeight()) continue;
 
-        class PairRow extends ObjectSelectionList.Entry<PairRow> {
+                RowLayout L = rowLayout();
+                float cx = scrollArea.getX() + 6;
+                float itemAW = L.itemW(), itemH = 18.0f;
+                float filterAW = L.itemW(), filterH = 15.0f;
+                float bx = L.bx();
+                float itemBW = L.itemW();
+                float slotX = L.slotX(), slotW = L.slotW(), slotH = 20.0f;
+                float delSize = L.delSize();
+                float delX = L.delX(), delY = cy + 13;
+                if (mx >= cx && mx <= cx + itemAW && my >= cy + 4 && my <= cy + 4 + itemH && btn == 0) {
+                    UIButton.playClickSound();
+                    client.setScreen(new ItemPickerScreen(this, item -> {
+                        pair.itemId = BuiltInRegistries.ITEM.getKey(item).toString();
+                        if (!pair.targetSlot.isHotbarLike()) pair.targetSlot = SlotDetector.detectSlot(item);
+                        AutoSwapConfig.save();
+                    }));
+                    return true;
+                }
 
-            private final SwapPair pair;
-            private final int      pairIndex;
-            private Button         itemABtn, itemBBtn, slotBtn, filterABtn, filterBBtn;
-            private final Button   deleteBtn;
+                if (mx >= cx && mx <= cx + filterAW && my >= cy + 26 && my <= cy + 26 + filterH && btn == 0) {
+                    UIButton.playClickSound();
+                    client.setScreen(new FilterScreen(this, pair.filterA, f -> {
+                        pair.filterA = f;
+                        AutoSwapConfig.save();
+                    }));
+                    return true;
+                }
 
-            PairRow(SwapPair pair, int pairIndex) {
-                this.pair = pair; this.pairIndex = pairIndex;
+                if (mx >= bx && mx <= bx + itemBW && my >= cy + 4 && my <= cy + 4 + itemH && btn == 0) {
+                    UIButton.playClickSound();
+                    client.setScreen(new ItemPickerScreen(this, item -> {
+                        pair.itemId2 = BuiltInRegistries.ITEM.getKey(item).toString();
+                        if (!pair.targetSlot.isHotbarLike()) pair.targetSlot = SlotDetector.detectSlot(item);
+                        AutoSwapConfig.save();
+                    }));
+                    return true;
+                }
 
-                itemABtn = Button.builder(Component.literal(pair.getItemAName()),
-                        btn -> minecraft.setScreen(new ItemPickerScreen(EditSwapScreen.this, item -> {
-                            pair.itemId = BuiltInRegistries.ITEM.getKey(item).toString();
-                            if (!pair.targetSlot.isHotbarLike()) pair.targetSlot = SlotDetector.detectSlot(item);
-                            itemABtn.setMessage(Component.literal(pair.getItemAName()));
-                            slotBtn.setMessage(Component.literal(pair.targetSlot.getDisplayName()));
-                            AutoSwapConfig.save();
-                        }))).size(100, 20).build();
+                if (mx >= bx && mx <= bx + itemBW && my >= cy + 26 && my <= cy + 26 + filterH && btn == 0) {
+                    UIButton.playClickSound();
+                    client.setScreen(new FilterScreen(this, pair.filterB, f -> {
+                        pair.filterB = f;
+                        AutoSwapConfig.save();
+                    }));
+                    return true;
+                }
 
-                itemBBtn = Button.builder(Component.literal(pair.getItemBName()),
-                        btn -> minecraft.setScreen(new ItemPickerScreen(EditSwapScreen.this, item -> {
-                            pair.itemId2 = BuiltInRegistries.ITEM.getKey(item).toString();
-                            if (!pair.targetSlot.isHotbarLike()) pair.targetSlot = SlotDetector.detectSlot(item);
-                            itemBBtn.setMessage(Component.literal(pair.getItemBName()));
-                            slotBtn.setMessage(Component.literal(pair.targetSlot.getDisplayName()));
-                            AutoSwapConfig.save();
-                        }))).size(100, 20).build();
-
-                filterABtn = Button.builder(Component.literal(filterLabel(pair.filterA)),
-                        btn -> minecraft.setScreen(new FilterScreen(EditSwapScreen.this, pair.filterA, f -> {
-                            pair.filterA = f;
-                            AutoSwapConfig.save();
-                        }))).size(100, 14).build();
-
-                filterBBtn = Button.builder(Component.literal(filterLabel(pair.filterB)),
-                        btn -> minecraft.setScreen(new FilterScreen(EditSwapScreen.this, pair.filterB, f -> {
-                            pair.filterB = f;
-                            AutoSwapConfig.save();
-                        }))).size(100, 14).build();
-
-                slotBtn = Button.builder(Component.literal(pair.targetSlot.getDisplayName()), btn -> {
-                    pair.targetSlot = shiftHeld() ? pair.targetSlot.prev() : pair.targetSlot.next();
-                    slotBtn.setMessage(Component.literal(pair.targetSlot.getDisplayName()));
+                if (mx >= slotX && mx <= slotX + slotW && my >= cy + 13 && my <= cy + 13 + slotH && btn == 0) {
+                    UIButton.playClickSound();
+                    pair.targetSlot = isShiftDown() ? pair.targetSlot.prev() : pair.targetSlot.next();
                     AutoSwapConfig.save();
-                }).size(82, 20).build();
+                    return true;
+                }
 
-                deleteBtn = Button.builder(Component.literal("✕").withStyle(ChatFormatting.RED), btn -> {
-                    entry.pairs.remove(pairIndex); AutoSwapConfig.save(); pairList.reload();
-                }).size(20, 20).build();
+                if (mx >= delX && mx <= delX + delSize && my >= delY && my <= delY + delSize && btn == 0) {
+                    UIButton.playClickSound();
+                    entry.pairs.remove(i);
+                    AutoSwapConfig.save();
+                    return true;
+                }
             }
+        }
 
-            @Override
-            public void extractContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, boolean hov, float d) {
-                Font font = getFont();
-                int x = getX(), ew = getWidth();
-                int y = getY();
-                int midY = y+4, iconY = y+6;
-                if (hov) ctx.fill(x, y, x+ew, y+44, 0x18FFFFFF);
+        if (scrollArea.mouseClicked(mx, my, btn)) return true;
 
-                safeDrawItem(ctx, pair.itemId, x+2, iconY);
-                itemABtn.setX(x+21); itemABtn.setY(midY);
-                itemABtn.extractRenderState(ctx, mouseX, mouseY, d);
-                int gapA = 24, gapB = 24;
-                int aw = font.width("↔");
-                int bx = x+21+100+gapA;
-                ctx.text(font, Component.literal("↔"),
-                        x+121+(gapA-aw)/2, midY+5, 0xFFAAAAAA);
-                safeDrawItem(ctx, pair.itemId2, bx, iconY);
-                itemBBtn.setX(bx+19); itemBBtn.setY(midY);
-                itemBBtn.extractRenderState(ctx, mouseX, mouseY, d);
-                filterABtn.setX(x+21); filterABtn.setY(y+27);
-                filterABtn.extractRenderState(ctx, mouseX, mouseY, d);
-                filterBBtn.setX(bx+19); filterBBtn.setY(y+27);
-                filterBBtn.extractRenderState(ctx, mouseX, mouseY, d);
-                int bEnd = bx+19+100;
-                int gw = font.width("→");
-                ctx.text(font, Component.literal("→"),
-                        bEnd+(gapB-gw)/2, midY+5, 0xFF888888);
-                slotBtn.setX(bEnd+gapB); slotBtn.setY(midY);
-                slotBtn.extractRenderState(ctx, mouseX, mouseY, d);
-                deleteBtn.setX(x+ew-24); deleteBtn.setY(midY);
-                deleteBtn.extractRenderState(ctx, mouseX, mouseY, d);
-            }
+        return super.mouseClicked(mx, my, btn);
+    }
 
-            private void safeDrawItem(GuiGraphicsExtractor ctx, String id, int x, int y) {
-                if (minecraft.player == null) { ctx.fill(x, y, x+16, y+16, 0x44AAAAAA); return; }
-                try { ctx.item(new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(id))), x, y); }
-                catch (Exception ignored) {}
-            }
+    @Override
+    public boolean mouseReleased(double mx, double my, int btn) {
+        scrollArea.mouseReleased(mx, my, btn);
+        return super.mouseReleased(mx, my, btn);
+    }
 
-            @Override
-            public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
-                if (itemABtn.mouseClicked(click, consumed)) return true;
-                if (itemBBtn.mouseClicked(click, consumed)) return true;
-                if (filterABtn.mouseClicked(click, consumed)) return true;
-                if (filterBBtn.mouseClicked(click, consumed)) return true;
-                if (slotBtn.mouseClicked(click, consumed)) return true;
-                if (deleteBtn.mouseClicked(click, consumed)) return true;
-                return false;
-            }
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (scrollArea.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)) return true;
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
 
-            @Override
-            public Component getNarration() {
-                return Component.literal(pair.getItemAName() + " ↔ " + pair.getItemBName());
-            }
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (labelInput.keyPressed(keyCode, scanCode, modifiers)) return true;
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            close();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char chr, int mod) {
+        if (labelInput.charTyped(chr, mod)) return true;
+        return super.charTyped(chr, mod);
+    }
+
+    @Override
+    public void close() {
+        AutoSwapConfig.save();
+        if (client != null) {
+            client.setScreen(parent);
         }
     }
 }

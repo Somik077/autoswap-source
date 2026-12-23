@@ -10,11 +10,10 @@ public final class ItemMatcher {
     private ItemMatcher() {}
 
     public static boolean matches(ItemStack stack, Item item, ItemFilter filter) {
-        if (item == null || stack.isEmpty() || stack.getItem() != item) return false;
+        if (item == null || stack.isEmpty() || !stack.is(item)) return false;
         return filter == null || filter.matches(stack);
     }
 
-    
     public static int findBest(Inventory inv, Item item, ItemFilter filter, int excludeInvSlot) {
         if (item == null) return -1;
         int best = -1, bestScore = Integer.MIN_VALUE;

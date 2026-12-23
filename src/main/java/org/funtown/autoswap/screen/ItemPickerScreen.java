@@ -1,157 +1,225 @@
 package org.funtown.autoswap.screen;
 
-import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.funtown.autoswap.config.ModTranslation;
+import org.funtown.autoswap.ui.component.UIButton;
+import org.funtown.autoswap.ui.font.IconGlyphs;
+import org.funtown.autoswap.ui.render.ColorPalette;
+import org.funtown.autoswap.ui.render.MinecraftDrawAdapter;
+import org.funtown.autoswap.ui.component.UITextInput;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
-public class ItemPickerScreen extends Screen {
+public class ItemPickerScreen extends BaseScreen {
 
-    private static final int CELL = 18, COLS = 12, PAD = 8;
+    private static final int CELL = 22;
+    private static final int COLS = 14;
 
     private final Screen parent;
     private final Consumer<Item> callback;
-    private EditBox searchField;
     private final List<Item> allItems;
     private List<Item> filtered;
-    private int  scrollRow   = 0;
+    private int scrollRow = 0;
     private Item hoveredItem = null;
+
+    private UITextInput searchInput;
+    private UIButton cancelBtn;
 
     public ItemPickerScreen(Screen parent, Consumer<Item> callback) {
         super(ModTranslation.t("autoswap.screen.picker.title"));
-        this.parent = parent; this.callback = callback;
+        this.parent = parent;
+        this.callback = callback;
+
         allItems = new ArrayList<>();
-        BuiltInRegistries.ITEM.forEach(item -> { if (item != Items.AIR) allItems.add(item); });
+        BuiltInRegistries.ITEM.forEach(item -> {
+            if (item != Items.AIR) allItems.add(item);
+        });
 
         allItems.sort((a, b) -> {
             if (a == Items.PLAYER_HEAD && b != Items.PLAYER_HEAD) return -1;
-            if (a != Items.PLAYER_HEAD && b == Items.PLAYER_HEAD) return  1;
-            return name(a).compareToIgnoreCase(name(b));
+            if (a != Items.PLAYER_HEAD && b == Items.PLAYER_HEAD) return 1;
+            String nameA = new ItemStack(a).getHoverName().getString();
+            String nameB = new ItemStack(b).getHoverName().getString();
+            return nameA.compareToIgnoreCase(nameB);
         });
         filtered = new ArrayList<>(allItems);
     }
 
-    private static String name(Item item) {
-        return new ItemStack(item).getHoverName().getString();
-    }
-
     @Override
     protected void init() {
-        searchField = new EditBox(getFont(), width/2-110, PAD+16, 220, 20,
-                ModTranslation.t("autoswap.screen.picker.search"));
-        searchField.setMaxLength(64);
-        searchField.setHint(ModTranslation.t("autoswap.screen.picker.search")
-                .copy().withStyle(ChatFormatting.DARK_GRAY));
-        searchField.setResponder(q -> {
-            scrollRow = 0;
-            String query = q.trim().toLowerCase(Locale.ROOT);
-            filtered = query.isEmpty() ? new ArrayList<>(allItems) :
-                    allItems.stream().filter(item ->
-                            name(item).toLowerCase(Locale.ROOT).contains(query) ||
-                                    BuiltInRegistries.ITEM.getKey(item).toString().toLowerCase(Locale.ROOT).contains(query)
-                    ).collect(Collectors.toList());
-        });
-        addRenderableWidget(searchField);
-        setInitialFocus(searchField);
-        addRenderableWidget(Button.builder(ModTranslation.t("autoswap.screen.picker.cancel"),
-                btn -> minecraft.setScreen(parent)
-        ).bounds(width/2-50, height-PAD-20, 100, 20).build());
+        float winW = Math.min(width - 24, 370);
+        float winH = Math.min(height - 24, 340);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
+
+        searchInput = new UITextInput(
+                winX + 14, winY + 36, winW - 28, 20,
+                ModTranslation.get("autoswap.screen.picker.search"),
+                q -> {
+                    scrollRow = 0;
+                    String query = q.trim().toLowerCase(Locale.ROOT);
+                    filtered = query.isEmpty() ? new ArrayList<>(allItems) :
+                            allItems.stream().filter(item -> {
+                                String name = new ItemStack(item).getHoverName().getString().toLowerCase(Locale.ROOT);
+                                String id = BuiltInRegistries.ITEM.getKey(item).toString().toLowerCase(Locale.ROOT);
+                                return name.contains(query) || id.contains(query);
+                            }).collect(Collectors.toList());
+                }
+        ).setIcon(IconGlyphs.SEARCH);
+        searchInput.setFocused(true);
+
+        cancelBtn = new UIButton(
+                ModTranslation.get("autoswap.screen.picker.cancel"),
+                winX + (winW - 100) / 2.0f, winY + winH - 30, 100, 20,
+                () -> client.setScreen(parent)
+        ).setIcon(IconGlyphs.CLOSE).setVariant(UIButton.Variant.SECONDARY);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
-        ctx.centeredText(getFont(), title, width/2, PAD, 0xFFFFFFFF);
+    public void render(MinecraftDrawAdapter r, int mouseX, int mouseY, float delta) {
+        float winW = Math.min(width - 24, 370);
+        float winH = Math.min(height - 24, 340);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
 
-        int gridX = (width-COLS*CELL)/2, gridTop = PAD+16+20+PAD, gridBottom = height-PAD-20-PAD;
-        int visRows = (gridBottom-gridTop)/CELL;
+        r.fill(0, 0, width, height, ColorPalette.OVERLAY_BG);
+
+        r.drawRoundedRect(winX, winY, winW, winH, 12.0f, ColorPalette.WINDOW_BG);
+        r.drawRoundedOutline(winX, winY, winW, winH, 12.0f, 1.0f, ColorPalette.BORDER_DEFAULT);
+
+        r.drawText(title, winX + 16, winY + 14, ColorPalette.TEXT_PRIMARY, true);
+
+        searchInput.render(r, mouseX, mouseY, delta);
+
+        float gridX = winX + (winW - COLS * CELL) / 2.0f;
+        float gridTop = winY + 64;
+        float gridBottom = winY + winH - 38;
+        int visRows = (int) ((gridBottom - gridTop) / CELL);
+
         hoveredItem = null;
+
+        r.pushScissor((int) winX + 10, (int) gridTop, (int) winW - 20, (int) (gridBottom - gridTop));
 
         for (int row = 0; row < visRows; row++) {
             for (int col = 0; col < COLS; col++) {
-                int idx = (scrollRow+row)*COLS+col;
+                int idx = (scrollRow + row) * COLS + col;
                 if (idx >= filtered.size()) break;
                 Item item = filtered.get(idx);
-                int ix = gridX+col*CELL, iy = gridTop+row*CELL;
-                boolean hov = mouseX>=ix && mouseX<ix+CELL && mouseY>=iy && mouseY<iy+CELL;
-                if (hov) { ctx.fill(ix, iy, ix+CELL, iy+CELL, 0x60FFFFFF); hoveredItem = item; }
-                ctx.item(new ItemStack(item), ix+1, iy+1);
+                float ix = gridX + col * CELL;
+                float iy = gridTop + row * CELL;
+
+                boolean hov = mouseX >= ix && mouseX < ix + CELL && mouseY >= iy && mouseY < iy + CELL;
+
+                int tileBg = hov ? ColorPalette.CARD_BG_HOVER : ColorPalette.CARD_BG;
+                int tileBorder = hov ? ColorPalette.BORDER_FOCUS : ColorPalette.BORDER_DEFAULT;
+                r.drawRoundedRect(ix + 1, iy + 1, CELL - 2, CELL - 2, 4.0f, tileBg);
+                r.drawRoundedOutline(ix + 1, iy + 1, CELL - 2, CELL - 2, 4.0f, 1.0f, tileBorder);
+
+                if (hov) {
+                    hoveredItem = item;
+                }
+
+                r.drawItem(new ItemStack(item), ix + 3, iy + 3, 0.9f);
             }
         }
+
+        r.popScissor();
+
+        int maxRows = maxScrollRow();
+        if (maxRows > 0) {
+            float barW = 4.0f;
+            float barX = winX + winW - 12;
+            float trackH = gridBottom - gridTop;
+            int totalRows = (filtered.size() + COLS - 1) / COLS;
+            float thumbH = Math.max(16.0f, trackH * visRows / totalRows);
+            float thumbY = gridTop + (trackH - thumbH) * scrollRow / maxRows;
+
+            r.drawRoundedRect(barX, thumbY, barW, thumbH, 2.0f, ColorPalette.BORDER_HOVER);
+        }
+
+        cancelBtn.render(r, mouseX, mouseY, delta);
 
         if (hoveredItem != null) {
             List<Component> tip = new ArrayList<>();
-            tip.add(hoveredItem.getName(new ItemStack(hoveredItem)));
+            tip.add(new ItemStack(hoveredItem).getHoverName());
             if (hoveredItem == Items.PLAYER_HEAD) {
                 tip.add(Component.literal("Used for server custom items").withStyle(s -> s.withColor(0x888888).withItalic(true)));
-                tip.add(Component.literal("(custom spheres, etc.)").withStyle(s -> s.withColor(0x888888).withItalic(true)));
+                tip.add(Component.literal("(custom spheres, talismans, etc.)").withStyle(s -> s.withColor(0x888888).withItalic(true)));
             }
-            ctx.setTooltipForNextFrame(getFont(), tip, Optional.<TooltipComponent>empty(), mouseX, mouseY);
-        }
-
-        if (maxScrollRow() > 0) {
-            int totalRows = (filtered.size()+COLS-1)/COLS;
-            int barH = Math.max(10, (gridBottom-gridTop)*visRows/totalRows);
-            int barY = gridTop+(gridBottom-gridTop-barH)*scrollRow/maxScrollRow();
-            ctx.fill(width-6, gridTop, width-2, gridBottom, 0x40FFFFFF);
-            ctx.fill(width-6, barY, width-2, barY+barH, 0xAAFFFFFF);
+            r.drawTooltip(tip, mouseX, mouseY);
         }
     }
 
+    private int maxScrollRow() {
+        float winH = Math.min(height - 24, 340);
+        float gridTop = (height - winH) / 2.0f + 64;
+        float gridBottom = (height - winH) / 2.0f + winH - 38;
+        int visRows = (int) ((gridBottom - gridTop) / CELL);
+        return Math.max(0, (filtered.size() + COLS - 1) / COLS - visRows);
+    }
+
     @Override
-    public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
-        if (super.mouseClicked(click, consumed)) return true;
-        double mx = click.x(), my = click.y();
-        int gridX = (width-COLS*CELL)/2, gridTop = PAD+16+20+PAD, gridBottom = height-PAD-20-PAD;
-        int visRows = (gridBottom-gridTop)/CELL;
+    public boolean mouseClicked(double mx, double my, int btn) {
+        if (searchInput.mouseClicked(mx, my, btn)) return true;
+        if (cancelBtn.mouseClicked(mx, my, btn)) return true;
+
+        float winW = Math.min(width - 24, 370);
+        float winH = Math.min(height - 24, 340);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
+        float gridX = winX + (winW - COLS * CELL) / 2.0f;
+        float gridTop = winY + 64;
+        float gridBottom = winY + winH - 38;
+        int visRows = (int) ((gridBottom - gridTop) / CELL);
+
         for (int row = 0; row < visRows; row++) {
             for (int col = 0; col < COLS; col++) {
-                int idx = (scrollRow+row)*COLS+col;
+                int idx = (scrollRow + row) * COLS + col;
                 if (idx >= filtered.size()) break;
-                int ix = gridX+col*CELL, iy = gridTop+row*CELL;
-                if (mx>=ix && mx<ix+CELL && my>=iy && my<iy+CELL) {
+                float ix = gridX + col * CELL;
+                float iy = gridTop + row * CELL;
+                if (mx >= ix && mx < ix + CELL && my >= iy && my < iy + CELL && btn == 0) {
+                    UIButton.playClickSound();
                     callback.accept(filtered.get(idx));
-                    minecraft.setScreen(parent);
+                    client.setScreen(parent);
                     return true;
                 }
             }
         }
-        return false;
+
+        return super.mouseClicked(mx, my, btn);
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
-        scrollRow = Mth.clamp(scrollRow-(int)Math.signum(v), 0, maxScrollRow());
+        scrollRow = Mth.clamp(scrollRow - (int) Math.signum(v), 0, maxScrollRow());
         return true;
     }
 
     @Override
-    public boolean keyPressed(KeyEvent input) {
-        if (InputConstants.getKey(input).getValue() == GLFW.GLFW_KEY_ESCAPE) {
-            minecraft.setScreen(parent); return true;
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (searchInput.keyPressed(keyCode, scanCode, modifiers)) return true;
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            client.setScreen(parent);
+            return true;
         }
-        return super.keyPressed(input);
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    private int maxScrollRow() {
-        int gt = PAD+16+20+PAD, gb = height-PAD-20-PAD;
-        return Math.max(0, (filtered.size()+COLS-1)/COLS - (gb-gt)/CELL);
+    @Override
+    public boolean charTyped(char chr, int mod) {
+        if (searchInput.charTyped(chr, mod)) return true;
+        return super.charTyped(chr, mod);
     }
 }

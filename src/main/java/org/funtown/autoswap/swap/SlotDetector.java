@@ -25,3 +25,4 @@ public class SlotDetector {
         return TargetSlot.OFFHAND;
     }
 }
+

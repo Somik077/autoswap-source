@@ -1,29 +1,24 @@
 package org.funtown.autoswap.screen;
 
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.world.inventory.tooltip.TooltipComponent;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import org.funtown.autoswap.config.AutoSwapConfig;
 import org.funtown.autoswap.config.ItemFilter;
 import org.funtown.autoswap.config.ModTranslation;
 import org.funtown.autoswap.config.RadialSlot;
+import org.funtown.autoswap.ui.render.ColorPalette;
+import org.funtown.autoswap.ui.render.MinecraftDrawAdapter;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.Optional;
 import java.util.List;
 
+public class RadialAssignScreen extends BaseScreen {
 
-public class RadialAssignScreen extends Screen {
-
-    private static final int CELL = 18, COLS = 9, GAP = 6;
-
+    private static final int CELL = 22, COLS = 9, GAP = 6;
     private final int sector;
 
     public RadialAssignScreen(int sector) {
@@ -31,13 +26,12 @@ public class RadialAssignScreen extends Screen {
         this.sector = sector;
     }
 
-    private int gridX()   { return (width - COLS * CELL) / 2; }
+    private int gridX() { return (width - COLS * CELL) / 2; }
     private int gridTop() { return height / 2 - (4 * CELL + GAP) / 2; }
 
     private int cellX(int col) { return gridX() + col * CELL; }
     private int cellY(int row) { return row < 3 ? gridTop() + row * CELL : gridTop() + 3 * CELL + GAP; }
 
-    
     private int slotAt(double mx, double my) {
         for (int row = 0; row < 4; row++) {
             for (int col = 0; col < COLS; col++) {
@@ -50,68 +44,98 @@ public class RadialAssignScreen extends Screen {
     }
 
     private boolean shiftHeld() {
-        return InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_LEFT_SHIFT)
-                || InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
+        if (client == null) return false;
+        return InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_LEFT_SHIFT)
+                || InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
-        if (minecraft.player == null) return;
+    public void render(MinecraftDrawAdapter r, int mouseX, int mouseY, float delta) {
+        if (client == null || client.player == null) return;
 
-        int left = gridX() - 6, right = gridX() + COLS * CELL + 6;
-        int top = gridTop() - 28, bottom = gridTop() + 4 * CELL + GAP + 6;
-        ctx.fill(left, top, right, bottom, 0xAA000000);
+        r.fill(0, 0, width, height, ColorPalette.OVERLAY_BG);
 
-        ctx.centeredText(getFont(), title, width / 2, top + 6, 0xFFFFFFFF);
-        ctx.centeredText(getFont(), ModTranslation.t("autoswap.radial.assign.hint"),
-                width / 2, bottom + 6, 0xFF888888);
+        float left = gridX() - 14;
+        float right = gridX() + COLS * CELL + 14;
+        float top = gridTop() - 32;
+        float bottom = gridTop() + 4 * CELL + GAP + 18;
+        float cardW = right - left;
+        float cardH = bottom - top;
+
+        r.drawRoundedRect(left, top, cardW, cardH, 12.0f, ColorPalette.WINDOW_BG);
+        r.drawRoundedOutline(left, top, cardW, cardH, 12.0f, 1.0f, ColorPalette.BORDER_DEFAULT);
+
+        r.drawCenteredText(title, width / 2.0f, top + 10, ColorPalette.TEXT_PRIMARY, true);
 
         ItemStack hoveredStack = ItemStack.EMPTY;
         for (int row = 0; row < 4; row++) {
             for (int col = 0; col < COLS; col++) {
                 int x = cellX(col), y = cellY(row);
                 int slot = row < 3 ? 9 + row * COLS + col : col;
-                ctx.fill(x, y, x + CELL - 1, y + CELL - 1, 0x44FFFFFF);
-                ItemStack stack = minecraft.player.getInventory().getItem(slot);
-                boolean hov = mouseX >= x && mouseX < x + CELL && mouseY >= y && mouseY < y + CELL;
+
+                boolean hov = mouseX >= x && mouseX < x + CELL && mouseY >= y && mouseY <= y + CELL;
+
+                int tileBg = hov ? ColorPalette.CARD_BG_HOVER : ColorPalette.CARD_BG;
+                int tileBorder = hov ? ColorPalette.BORDER_FOCUS : ColorPalette.BORDER_DEFAULT;
+
+                r.drawRoundedRect(x + 1, y + 1, CELL - 2, CELL - 2, 4.0f, tileBg);
+                r.drawRoundedOutline(x + 1, y + 1, CELL - 2, CELL - 2, 4.0f, 1.0f, tileBorder);
+
+                ItemStack stack = client.player.getInventory().getItem(slot);
                 if (hov) {
-                    ctx.fill(x, y, x + CELL - 1, y + CELL - 1, 0x66FFFFFF);
                     hoveredStack = stack;
                 }
-                if (!stack.isEmpty()) ctx.item(stack, x + 1, y + 1);
+                if (!stack.isEmpty()) {
+                    r.drawItem(stack, x + 3, y + 3, 0.9f);
+                }
             }
         }
+
+        r.drawCenteredText(ModTranslation.t("autoswap.radial.assign.hint"), width / 2.0f, bottom - 14, ColorPalette.TEXT_MUTED, false);
 
         if (!hoveredStack.isEmpty()) {
             List<Component> tip = new ArrayList<>();
             tip.add(hoveredStack.getHoverName());
             int cmd = ItemFilter.cmdOf(hoveredStack);
-            if (cmd != ItemFilter.NO_CMD)
+            if (cmd != ItemFilter.NO_CMD) {
                 tip.add(Component.literal("CMD: " + cmd).withStyle(s -> s.withColor(0x8FB4FF)));
+            }
             ItemFilter f = ItemFilter.fromStack(hoveredStack);
-            if (f != null && shiftHeld()) tip.add(Component.literal("⚙ " + f.describe()).withStyle(s -> s.withColor(0xFFFF55)));
-            ctx.setTooltipForNextFrame(getFont(), tip, Optional.<TooltipComponent>empty(), mouseX, mouseY);
+            if (f != null && shiftHeld()) {
+                tip.add(Component.literal("⚙ " + f.describe()).withStyle(s -> s.withColor(0xFFFF55)));
+            }
+            r.drawTooltip(tip, mouseX, mouseY);
         }
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
-        if (super.mouseClicked(click, consumed)) return true;
-        if (minecraft.player == null) return false;
+    public boolean mouseClicked(double mx, double my, int btn) {
+        if (client == null || client.player == null) return false;
 
-        int slot = slotAt(click.x(), click.y());
-        if (slot < 0) return false;
-        ItemStack stack = minecraft.player.getInventory().getItem(slot);
-        if (stack.isEmpty()) return false;
+        int slot = slotAt(mx, my);
+        if (slot >= 0) {
+            ItemStack stack = client.player.getInventory().getItem(slot);
+            if (!stack.isEmpty()) {
+                RadialSlot rs = AutoSwapConfig.getInstance().radial.slots.get(sector);
+                rs.itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                rs.filter = ItemFilter.identityOf(stack, shiftHeld());
+                rs.name = stack.has(DataComponents.CUSTOM_NAME) ? stack.getHoverName().getString() : "";
+                rs.setStack(stack);
+                AutoSwapConfig.save();
+                client.setScreen(null);
+                return true;
+            }
+        }
 
-        RadialSlot rs = AutoSwapConfig.getInstance().radial.slots.get(sector);
-        rs.itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-        rs.filter = ItemFilter.identityOf(stack, shiftHeld());
-        rs.name   = stack.has(DataComponents.CUSTOM_NAME) ? stack.getHoverName().getString() : "";
-        rs.setStack(stack);
-        AutoSwapConfig.save();
-        minecraft.setScreen(null);
-        return true;
+        return super.mouseClicked(mx, my, btn);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            client.setScreen(null);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 }

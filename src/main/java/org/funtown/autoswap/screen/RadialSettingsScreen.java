@@ -1,162 +1,348 @@
 package org.funtown.autoswap.screen;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.input.KeyEvent;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.ChatFormatting;
+import net.minecraft.world.item.Item;
 import org.funtown.autoswap.config.AutoSwapConfig;
 import org.funtown.autoswap.config.ModTranslation;
 import org.funtown.autoswap.config.RadialConfig;
 import org.funtown.autoswap.config.RadialSlot;
+import org.funtown.autoswap.ui.component.UIButton;
+import org.funtown.autoswap.ui.component.UIScrollArea;
+import org.funtown.autoswap.ui.font.Fonts;
+import org.funtown.autoswap.ui.font.IconGlyphs;
+import org.funtown.autoswap.ui.render.ColorPalette;
+import org.funtown.autoswap.ui.render.MinecraftDrawAdapter;
 import org.lwjgl.glfw.GLFW;
 
-public class RadialSettingsScreen extends Screen {
+import java.util.ArrayList;
+import java.util.List;
+
+public class RadialSettingsScreen extends BaseScreen {
 
     private final Screen parent;
-    private Button keyBtn;
-    private boolean      waitingKey = false;
+    private boolean waitingKey = false;
+    private UIScrollArea slotsScrollArea;
+    private final List<UIButton> actionButtons = new ArrayList<>();
 
     public RadialSettingsScreen(Screen parent) {
         super(ModTranslation.t("autoswap.screen.radial.title"));
         this.parent = parent;
     }
 
-    private RadialConfig cfg() { return AutoSwapConfig.getInstance().radial; }
+    private static float pickButtonWidth(String label) {
+        return Math.max(54, MinecraftDrawAdapter.textWidth(label)
+                + Fonts.get(8, Fonts.Type.AUTOSWAP_ICONS).getStringWidth(IconGlyphs.SEARCH) + 18);
+    }
 
-    private Component keyLabel() {
-        return waitingKey
-                ? ModTranslation.t("autoswap.screen.config.press_key").copy().withStyle(ChatFormatting.YELLOW)
-                : Component.literal(cfg().getKeyDisplayName());
+    private RadialConfig cfg() {
+        return AutoSwapConfig.getInstance().radial;
     }
 
     @Override
     protected void init() {
-        RadialConfig cfg = cfg();
-        int cx = width / 2, y0 = 34;
+        actionButtons.clear();
 
-        keyBtn = Button.builder(keyLabel(), btn -> {
-            waitingKey = true;
-            keyBtn.setMessage(keyLabel());
-        }).bounds(cx - 20, y0, 100, 20).build();
-        addRenderableWidget(keyBtn);
+        float winW = Math.min(width - 24, 520);
+        float winH = Math.min(height - 24, 350);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
 
-        addRenderableWidget(Button.builder(Component.literal("◀"), btn -> {
-            cfg.sectors = Math.max(3, cfg.sectors - 1);
+        float topY = winY + 36;
+        UIButton keyBtn = new UIButton(
+                waitingKey ? ModTranslation.get("autoswap.screen.config.press_key") : cfg().getKeyDisplayName(),
+                winX + (winW < 400 ? 70 : 110), topY, winW < 400 ? 64 : 90, 20,
+                () -> { waitingKey = !waitingKey; clearAndInit(); }
+        ).setIcon(IconGlyphs.KEYBIND).setVariant(waitingKey ? UIButton.Variant.PRIMARY : UIButton.Variant.SECONDARY);
+
+        UIButton secMinusBtn = new UIButton("◀", winX + winW - 130, topY, 20, 20, () -> {
+            cfg().sectors = Math.max(3, cfg().sectors - 1);
             AutoSwapConfig.save();
-            rebuildWidgets();
-        }).bounds(cx - 20, y0 + 26, 20, 20).build());
+            clearAndInit();
+        }).setVariant(UIButton.Variant.SECONDARY);
 
-        addRenderableWidget(Button.builder(Component.literal("▶"), btn -> {
-            cfg.sectors = Math.min(RadialConfig.MAX_SLOTS, cfg.sectors + 1);
+        UIButton secPlusBtn = new UIButton("▶", winX + winW - 60, topY, 20, 20, () -> {
+            cfg().sectors = Math.min(RadialConfig.MAX_SLOTS, cfg().sectors + 1);
             AutoSwapConfig.save();
-            rebuildWidgets();
-        }).bounds(cx + 60, y0 + 26, 20, 20).build());
+            clearAndInit();
+        }).setVariant(UIButton.Variant.SECONDARY);
 
-        int rowsTop = y0 + 58;
-        for (int i = 0; i < cfg.sectors; i++) {
-            int idx = i, ry = rowsTop + i * 24;
-            RadialSlot rs = cfg.slots.get(i);
+        actionButtons.add(keyBtn);
+        actionButtons.add(secMinusBtn);
+        actionButtons.add(secPlusBtn);
 
-            addRenderableWidget(Button.builder(ModTranslation.t("autoswap.screen.radial.pick"), btn ->
-                    minecraft.setScreen(new ItemPickerScreen(this, item -> {
-                        rs.itemId = BuiltInRegistries.ITEM.getKey(item).toString();
-                        rs.filter = null;
-                        rs.name   = "";
-                        rs.setStack(null);
-                        AutoSwapConfig.save();
-                    }))
-            ).bounds(cx + 10, ry, 56, 20).build());
+        float listY = winY + 68;
+        float listH = winH - 68 - 40;
+        float listW = winW - (winW < 400 ? 104 : 190);
+        slotsScrollArea = new UIScrollArea(winX + 14, listY, listW, listH);
 
-            addRenderableWidget(Button.builder(Component.literal("⚙"), btn -> {
-                if (rs.isEmpty()) return;
-                minecraft.setScreen(new FilterScreen(this, rs.filter, f -> {
-                    rs.filter = f;
-                    AutoSwapConfig.save();
-                }));
-            }).bounds(cx + 70, ry, 20, 20).build());
-
-            addRenderableWidget(Button.builder(Component.literal("✕").withStyle(ChatFormatting.RED), btn -> {
-                cfg.slots.get(idx).clear();
-                AutoSwapConfig.save();
-                rebuildWidgets();
-            }).bounds(cx + 94, ry, 20, 20).build());
-        }
-
-        addRenderableWidget(Button.builder(ModTranslation.t("autoswap.screen.settings.done"), btn -> onClose())
-                .bounds(cx - 50, height - 28, 100, 20).build());
+        UIButton doneBtn = new UIButton(
+                ModTranslation.get("autoswap.screen.settings.done"),
+                winX + winW - 14 - 80, winY + winH - 32, 80, 22,
+                this::close
+        ).setIcon(IconGlyphs.DONE).setVariant(UIButton.Variant.PRIMARY);
+        actionButtons.add(doneBtn);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
+    public void render(MinecraftDrawAdapter r, int mouseX, int mouseY, float delta) {
+        float winW = Math.min(width - 24, 520);
+        float winH = Math.min(height - 24, 350);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
+
+        r.fill(0, 0, width, height, ColorPalette.OVERLAY_BG);
+
+        r.drawRoundedRect(winX, winY, winW, winH, 12.0f, ColorPalette.WINDOW_BG);
+        r.drawRoundedOutline(winX, winY, winW, winH, 12.0f, 1.0f, ColorPalette.BORDER_DEFAULT);
+
+        r.drawIcon(IconGlyphs.RADIAL, winX + 16, winY + 14, 12.0f, Fonts.Type.AUTOSWAP_ICONS, ColorPalette.ACCENT);
+        r.drawText(title, winX + 32, winY + 14, ColorPalette.TEXT_PRIMARY, true);
+
+        float topY = winY + 36;
+        r.drawText(ModTranslation.get("autoswap.screen.radial.key"), winX + 16, topY + 6, ColorPalette.TEXT_SECONDARY, false);
+
+        String sectors = ModTranslation.get("autoswap.screen.radial.sectors");
+        if (winW >= 330) {
+            r.drawText(sectors, winX + winW - 140 - r.getTextWidth(sectors), topY + 6, ColorPalette.TEXT_SECONDARY, false);
+        }
+        r.drawCenteredText(String.valueOf(cfg().sectors), winX + winW - 85, topY + 6, ColorPalette.TEXT_PRIMARY, true);
+
+        for (UIButton btn : actionButtons) {
+            btn.render(r, mouseX, mouseY, delta);
+        }
+
         RadialConfig cfg = cfg();
-        int cx = width / 2, y0 = 34;
+        float rowH = 26.0f;
+        float totalH = cfg.sectors * (rowH + 4.0f);
+        slotsScrollArea.setContentHeight(totalH);
 
-        ctx.centeredText(getFont(), title, cx, 10, 0xFFFFFFFF);
-        ctx.text(getFont(), ModTranslation.t("autoswap.screen.radial.key"), cx - 130, y0 + 6, 0xFFAAAAAA);
-        ctx.text(getFont(), ModTranslation.t("autoswap.screen.radial.sectors"), cx - 130, y0 + 32, 0xFFAAAAAA);
-        ctx.centeredText(getFont(), Component.literal(String.valueOf(cfg.sectors)), cx + 30, y0 + 32, 0xFFFFFFFF);
+        slotsScrollArea.beginRender(r);
+        float startY = slotsScrollArea.getY() - slotsScrollArea.getScrollOffset();
 
-        int rowsTop = y0 + 58;
         for (int i = 0; i < cfg.sectors; i++) {
-            int ry = rowsTop + i * 24;
             RadialSlot rs = cfg.slots.get(i);
-            ctx.text(getFont(), Component.literal((i + 1) + "."), cx - 130, ry + 6, 0xFF888888);
+            float ry = startY + i * (rowH + 4.0f);
+
+            if (ry + rowH < slotsScrollArea.getY() || ry > slotsScrollArea.getY() + slotsScrollArea.getHeight()) continue;
+
+            boolean hovered = slotsScrollArea.isHovered(mouseX, mouseY)
+                    && mouseX >= slotsScrollArea.getX() && mouseX <= slotsScrollArea.getX() + slotsScrollArea.getWidth()
+                    && mouseY >= ry && mouseY <= ry + rowH;
+
+            int bg = hovered ? ColorPalette.CARD_BG_HOVER : ColorPalette.CARD_BG;
+            int border = hovered ? ColorPalette.BORDER_HOVER : ColorPalette.BORDER_DEFAULT;
+            r.drawRoundedRect(slotsScrollArea.getX(), ry, slotsScrollArea.getWidth(), rowH, 6.0f, bg);
+            r.drawRoundedOutline(slotsScrollArea.getX(), ry, slotsScrollArea.getWidth(), rowH, 6.0f, 1.0f, border);
+
+            r.drawText(String.valueOf(i + 1), slotsScrollArea.getX() + 6, ry + (rowH - r.getFontHeight()) / 2.0f, ColorPalette.TEXT_MUTED, false);
 
             Item item = rs.item();
-            if (item != null && minecraft.player != null) {
-                ctx.item(rs.displayStack(), cx - 116, ry + 2);
+            float boxSize = 20.0f;
+            float boxX = slotsScrollArea.getX() + 20;
+            float boxY = ry + (rowH - boxSize) / 2.0f;
+            r.drawRoundedRect(boxX, boxY, boxSize, boxSize, 4.0f, ColorPalette.INPUT_BG);
+            r.drawRoundedOutline(boxX, boxY, boxSize, boxSize, 4.0f, 1.0f, ColorPalette.BORDER_DEFAULT);
+            if (item != null) {
+                float itemScaled = 16.0f * 0.9f;
+                r.drawItem(rs.displayStack(), boxX + (boxSize - itemScaled) / 2.0f, boxY + (boxSize - itemScaled) / 2.0f, 0.9f);
             } else {
-                ctx.fill(cx - 116, ry + 2, cx - 100, ry + 18, 0x44AAAAAA);
+                r.drawCenteredIcon(IconGlyphs.ADD, boxX + boxSize / 2.0f, boxY + boxSize / 2.0f, 9.0f, Fonts.Type.AUTOSWAP_ICONS, ColorPalette.TEXT_MUTED);
             }
 
-            String label;
-            int color;
-            if (item == null) {
-                label = ModTranslation.get("autoswap.screen.radial.empty_slot");
-                color = 0xFF666666;
-            } else {
-                label = trim(rs.displayName() + (rs.hasFilter() ? " ⚙" : ""), 96);
-                color = 0xFFFFFFFF;
-            }
-            ctx.text(getFont(), Component.literal(label), cx - 94, ry + 6, color);
+            String nameText = (item == null) ? ModTranslation.get("autoswap.screen.radial.empty_slot") : rs.displayName();
+            int nameColor = (item == null) ? ColorPalette.TEXT_MUTED : ColorPalette.TEXT_PRIMARY;
+            float pickWPre = pickButtonWidth(ModTranslation.get("autoswap.screen.radial.pick"));
+            float nameRight = slotsScrollArea.getX() + slotsScrollArea.getWidth() - 6 - 16 - 4 - 16 - 6 - pickWPre - 8;
+            r.drawText(r.ellipsize(nameText, nameRight - (boxX + boxSize + 6)), boxX + boxSize + 6, ry + (rowH - r.getFontHeight()) / 2.0f, nameColor, false);
+
+            float delSize = 16.0f;
+            float delX = slotsScrollArea.getX() + slotsScrollArea.getWidth() - 6 - delSize;
+            float delY = ry + (rowH - delSize) / 2.0f;
+            boolean delHov = hovered && mouseX >= delX && mouseX <= delX + delSize && mouseY >= delY && mouseY <= delY + delSize;
+            r.drawRoundedRect(delX, delY, delSize, delSize, 4.0f, delHov ? ColorPalette.DANGER_SUBTLE : ColorPalette.INPUT_BG);
+            r.drawRoundedOutline(delX, delY, delSize, delSize, 4.0f, 1.0f, delHov ? ColorPalette.DANGER : ColorPalette.BORDER_DEFAULT);
+            r.drawCenteredIcon(IconGlyphs.CLEAR, delX + delSize / 2.0f, delY + delSize / 2.0f, 9.0f, Fonts.Type.AUTOSWAP_ICONS, delHov ? ColorPalette.DANGER : ColorPalette.TEXT_MUTED);
+
+            float filtW = 16.0f;
+            float filtX = delX - 4 - filtW;
+            boolean filtHov = hovered && mouseX >= filtX && mouseX <= filtX + filtW && mouseY >= delY && mouseY <= delY + delSize;
+            int filtColor = rs.hasFilter() ? ColorPalette.ACCENT : (filtHov ? ColorPalette.TEXT_PRIMARY : ColorPalette.TEXT_MUTED);
+            r.drawRoundedRect(filtX, delY, filtW, delSize, 4.0f, filtHov ? ColorPalette.PANEL_BG : ColorPalette.INPUT_BG);
+            r.drawRoundedOutline(filtX, delY, filtW, delSize, 4.0f, 1.0f, filtHov ? ColorPalette.ACCENT : ColorPalette.BORDER_DEFAULT);
+            float fcx = filtX + filtW / 2.0f;
+            float fcy = delY + delSize / 2.0f;
+            r.drawCenteredIcon(IconGlyphs.FILTER, fcx, fcy, 9.0f, Fonts.Type.AUTOSWAP_ICONS, filtColor);
+
+            String pickText = ModTranslation.get("autoswap.screen.radial.pick");
+            float pickIconW = r.getIconWidth(IconGlyphs.SEARCH, 8.0f, Fonts.Type.AUTOSWAP_ICONS);
+            float pickW = pickButtonWidth(pickText);
+            float pickX = filtX - 6.0f - pickW;
+            boolean pickHov = hovered && mouseX >= pickX && mouseX <= pickX + pickW && mouseY >= delY && mouseY <= delY + delSize;
+            r.drawRoundedRect(pickX, delY, pickW, delSize, 5.0f, pickHov ? ColorPalette.ACCENT_SUBTLE : ColorPalette.INPUT_BG);
+            r.drawRoundedOutline(pickX, delY, pickW, delSize, 5.0f, 1.0f, pickHov ? ColorPalette.ACCENT : ColorPalette.BORDER_DEFAULT);
+            int pickColor = pickHov ? ColorPalette.TEXT_ACCENT : ColorPalette.TEXT_SECONDARY;
+            float totalPickW = pickIconW + 6.0f + r.getTextWidth(pickText);
+            float pickStartX = pickX + (pickW - totalPickW) / 2.0f;
+            r.drawIcon(IconGlyphs.SEARCH, pickStartX, delY + (delSize - r.getFontHeight()) / 2.0f, 8.0f, Fonts.Type.AUTOSWAP_ICONS, pickColor);
+            r.drawText(pickText, pickStartX + pickIconW + 6.0f, delY + (delSize - r.getFontHeight()) / 2.0f, pickColor, false);
         }
 
-        ctx.centeredText(getFont(), ModTranslation.t("autoswap.screen.radial.info"),
-                cx, height - 44, 0xFF777777);
+        slotsScrollArea.endRender(r);
+        slotsScrollArea.render(r, mouseX, mouseY, delta);
+
+        float outerR = Math.min(winW < 400 ? 34 : 52, slotsScrollArea.getHeight() / 2 - 2);
+        float visibleRows = Math.min(totalH - 4, slotsScrollArea.getHeight());
+        float previewCy = slotsScrollArea.getY() + Math.max(outerR + 2, visibleRows / 2);
+        drawPreview(r, cfg, winX + winW - (winW < 400 ? 46 : 85), previewCy, outerR);
+
+        float maxHintW = winW - 120;
+        String hint = r.ellipsize(ModTranslation.get("autoswap.screen.radial.info"), maxHintW);
+        r.drawText(hint, winX + 16, winY + winH - 24, ColorPalette.TEXT_MUTED, false);
+    }
+
+    private void drawPreview(MinecraftDrawAdapter r, RadialConfig cfg, float previewCx, float previewCy, float outerR) {
+        float innerR = outerR * 0.42f;
+        int n = cfg.sectors;
+        double step = Math.PI * 2 / n;
+        double gap = 0.04;
+
+        r.drawCircle(previewCx, previewCy, outerR + 2, ColorPalette.PANEL_BG);
+
+        for (int i = 0; i < n; i++) {
+            double a0 = (i - 0.5) * step + gap;
+            double a1 = (i + 0.5) * step - gap;
+            RadialSlot slot = cfg.slots.get(i);
+            int secColor = slot.item() != null ? ColorPalette.ACCENT_SUBTLE : ColorPalette.CARD_BG;
+            r.drawArcSector(previewCx, previewCy, innerR, outerR, a0, a1, secColor);
+
+            double rMid = (innerR + outerR) / 2.0;
+            float ix = previewCx + (float) Math.round(Math.sin(i * step) * rMid);
+            float iy = previewCy - (float) Math.round(Math.cos(i * step) * rMid);
+
+            if (slot.item() != null) {
+                float itemScaled = 16.0f * 0.8f;
+                r.drawItem(slot.displayStack(), ix - itemScaled / 2.0f, iy - itemScaled / 2.0f, 0.8f);
+            } else {
+                r.drawCenteredText("+", ix, iy - r.getFontHeight() / 2.0f, ColorPalette.TEXT_MUTED, false);
+            }
+        }
+
+        r.drawCircle(previewCx, previewCy, innerR - 2, ColorPalette.WINDOW_BG);
+        r.drawCircleOutline(previewCx, previewCy, innerR - 2, 1.0f, ColorPalette.BORDER_DEFAULT);
     }
 
     @Override
-    public boolean keyPressed(KeyEvent input) {
+    public boolean mouseClicked(double mx, double my, int btn) {
         if (waitingKey) {
-            InputConstants.Key key = InputConstants.getKey(input);
-            if (key.getValue() != GLFW.GLFW_KEY_ESCAPE) {
-                cfg().keyName = key.getName();
+            if (btn > 0) {
+                cfg().keyName = "key.mouse." + (btn + 1);
+                AutoSwapConfig.save();
+                waitingKey = false;
+                clearAndInit();
+                return true;
+            }
+        }
+
+        for (UIButton b : actionButtons) {
+            if (b.mouseClicked(mx, my, btn)) return true;
+        }
+
+        if (slotsScrollArea.isHovered(mx, my)) {
+            RadialConfig cfg = cfg();
+            float rowH = 26.0f;
+            float startY = slotsScrollArea.getY() - slotsScrollArea.getScrollOffset();
+
+            for (int i = 0; i < cfg.sectors; i++) {
+                RadialSlot rs = cfg.slots.get(i);
+                float ry = startY + i * (rowH + 4.0f);
+                if (ry + rowH < slotsScrollArea.getY() || ry > slotsScrollArea.getY() + slotsScrollArea.getHeight()) continue;
+
+                float delSize = 16.0f;
+                float delX = slotsScrollArea.getX() + slotsScrollArea.getWidth() - 6 - delSize;
+                float delY = ry + (rowH - delSize) / 2.0f;
+                float filtW = 16.0f;
+                float filtX = delX - 4 - filtW;
+                String pickText = ModTranslation.get("autoswap.screen.radial.pick");
+                float pickW = pickButtonWidth(pickText);
+                float pickX = filtX - 6.0f - pickW;
+
+                if (mx >= pickX && mx <= pickX + pickW && my >= delY && my <= delY + delSize && btn == 0) {
+                    UIButton.playClickSound();
+                    client.setScreen(new ItemPickerScreen(this, item -> {
+                        rs.itemId = BuiltInRegistries.ITEM.getKey(item).toString();
+                        rs.filter = null;
+                        rs.name = "";
+                        rs.setStack(null);
+                        AutoSwapConfig.save();
+                    }));
+                    return true;
+                }
+
+                if (mx >= filtX && mx <= filtX + filtW && my >= delY && my <= delY + delSize && btn == 0) {
+                    if (!rs.isEmpty()) {
+                        UIButton.playClickSound();
+                        client.setScreen(new FilterScreen(this, rs.filter, f -> {
+                            rs.filter = f;
+                            AutoSwapConfig.save();
+                        }));
+                        return true;
+                    }
+                }
+
+                if (mx >= delX && mx <= delX + delSize && my >= delY && my <= delY + delSize && btn == 0) {
+                    UIButton.playClickSound();
+                    rs.clear();
+                    AutoSwapConfig.save();
+                    clearAndInit();
+                    return true;
+                }
+            }
+        }
+
+        if (slotsScrollArea.mouseClicked(mx, my, btn)) return true;
+
+        return super.mouseClicked(mx, my, btn);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int btn) {
+        slotsScrollArea.mouseReleased(mx, my, btn);
+        return super.mouseReleased(mx, my, btn);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (slotsScrollArea.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)) return true;
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (waitingKey) {
+            if (keyCode != GLFW.GLFW_KEY_ESCAPE) {
+                cfg().keyName = InputConstants.Type.KEYSYM.getOrCreate(keyCode).getName();
                 AutoSwapConfig.save();
             }
             waitingKey = false;
-            keyBtn.setMessage(keyLabel());
+            clearAndInit();
             return true;
         }
-        return super.keyPressed(input);
+
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            close();
+            return true;
+        }
+
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public void onClose() {
+    public void close() {
         AutoSwapConfig.save();
-        minecraft.setScreen(parent);
-    }
-
-    private String trim(String text, int maxWidth) {
-        if (getFont().width(text) <= maxWidth) return text;
-        String t = text;
-        while (!t.isEmpty() && getFont().width(t + "…") > maxWidth) t = t.substring(0, t.length() - 1);
-        return t + "…";
+        if (client != null) {
+            client.setScreen(parent);
+        }
     }
 }

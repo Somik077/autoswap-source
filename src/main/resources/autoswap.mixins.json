@@ -3,11 +3,12 @@
   "minVersion": "0.8",
   "package": "org.funtown.autoswap.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": [],
   "client": [
-    "EntityMixin",
     "InputAccessor",
-    "KeyboardInputMixin"
+    "KeyboardInputMixin",
+    "ClientInputMixin",
+    "EntityMixin",
+    "GuiMixin"
   ],
   "injectors": {
     "defaultRequire": 1

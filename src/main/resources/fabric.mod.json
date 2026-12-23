@@ -8,7 +8,6 @@
     "Somik"
   ],
   "contact": {
-    "homepage": "https://funtown.one",
     "sources": "https://github.com/Somik077"
   },
   "license": "MIT",
@@ -25,6 +24,9 @@
       "org.funtown.autoswap.ModMenuIntegration"
     ]
   },
+  "mixins": [
+    "autoswap.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.19.5",
     "fabric-api": "*",
@@ -33,8 +35,5 @@
   },
   "suggests": {
     "modmenu": "*"
-  },
-  "mixins": [
-    "autoswap.mixins.json"
-  ]
+  }
 }

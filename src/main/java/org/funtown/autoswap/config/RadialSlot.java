@@ -3,21 +3,18 @@ package org.funtown.autoswap.config;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.RegistryOps;
-import net.minecraft.resources.Identifier;
-
 
 public class RadialSlot {
 
     public String     itemId = "";
     public ItemFilter filter = null;
-    
     public String     name   = "";
-    
     public JsonElement stack = null;
 
     private transient ItemStack cachedStack;
@@ -34,7 +31,6 @@ public class RadialSlot {
         setStack(null);
     }
 
-    
     public void setStack(ItemStack source) {
         stack       = null;
         cachedStack = null;
@@ -52,7 +48,6 @@ public class RadialSlot {
         }
     }
 
-    
     public ItemStack displayStack() {
         if (cachedStack != null) return cachedStack;
         Item item = item();
@@ -73,10 +68,9 @@ public class RadialSlot {
     public String displayName() {
         if (name != null && !name.isEmpty()) return name;
         Item item = item();
-        return item == null ? "" : new ItemStack(item).getHoverName().getString();
+        return item == null ? "" : item.getName(new ItemStack(item)).getString();
     }
 
-    
     public int cmd() {
         return filter != null && filter.cmd != null ? filter.cmd : ItemFilter.NO_CMD;
     }
