@@ -9,11 +9,14 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface InputAccessor {
 
     @Accessor("playerInput")
+    PlayerInput getPlayerInput();
+
+    @Accessor("playerInput")
     void setPlayerInput(PlayerInput input);
 
-    @Accessor("movementForward")
-    void setMovementForward(float value);
-
     @Accessor("movementSideways")
-    void setMovementSideways(float value);
+    void setMovementSideways(float v);
+
+    @Accessor("movementForward")
+    void setMovementForward(float v);
 }

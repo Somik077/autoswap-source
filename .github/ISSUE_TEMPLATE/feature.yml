@@ -1,0 +1,25 @@
+name: Feature request / Предложение
+description: Suggest an improvement to AutoSwap. Предложи улучшение для AutoSwap.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: "English or Russian is welcome. Можно писать по-русски."
+  - type: textarea
+    id: situation
+    attributes:
+      label: What are you trying to do? / Что ты хочешь сделать?
+      description: "Describe a situation in the game. Опиши конкретную ситуацию в игре."
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Suggested behavior / Как это должно работать
+      description: "Which items, actions or settings would change? Какие предметы, действия или настройки затронет изменение?"
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Alternatives or examples / Другие варианты или примеры

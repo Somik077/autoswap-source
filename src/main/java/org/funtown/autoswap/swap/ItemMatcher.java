@@ -14,7 +14,6 @@ public final class ItemMatcher {
         return filter == null || filter.matches(stack);
     }
 
-    
     public static int findBest(PlayerInventory inv, Item item, ItemFilter filter, int excludeInvSlot) {
         if (item == null) return -1;
         int best = -1, bestScore = Integer.MIN_VALUE;
@@ -28,3 +27,4 @@ public final class ItemMatcher {
         return best;
     }
 }
+

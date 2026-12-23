@@ -10,14 +10,11 @@ import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryOps;
 import net.minecraft.util.Identifier;
 
-
 public class RadialSlot {
 
     public String     itemId = "";
     public ItemFilter filter = null;
-    
     public String     name   = "";
-    
     public JsonElement stack = null;
 
     private transient ItemStack cachedStack;
@@ -34,7 +31,6 @@ public class RadialSlot {
         setStack(null);
     }
 
-    
     public void setStack(ItemStack source) {
         stack       = null;
         cachedStack = null;
@@ -52,7 +48,6 @@ public class RadialSlot {
         }
     }
 
-    
     public ItemStack displayStack() {
         if (cachedStack != null) return cachedStack;
         Item item = item();
@@ -76,7 +71,6 @@ public class RadialSlot {
         return item == null ? "" : item.getName().getString();
     }
 
-    
     public int cmd() {
         return filter != null && filter.cmd != null ? filter.cmd : ItemFilter.NO_CMD;
     }
@@ -95,3 +89,4 @@ public class RadialSlot {
         return filter != null && !filter.isEmpty() && !filter.isOnlyPlain();
     }
 }
+

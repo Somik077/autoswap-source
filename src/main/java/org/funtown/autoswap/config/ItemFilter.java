@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-
 public class ItemFilter {
 
     public static class EnchantReq {
@@ -26,10 +25,7 @@ public class ItemFilter {
         public EnchantReq(String id, int minLevel) { this.id = id; this.minLevel = minLevel; }
     }
 
-    
     public static final int NO_CMD = -1;
-
-    
     public Integer          cmd                  = null;
     public List<EnchantReq> enchants             = new ArrayList<>();
     public int              minDurabilityPercent = 0;
@@ -41,7 +37,6 @@ public class ItemFilter {
         return cmd == null && (enchants == null || enchants.isEmpty()) && minDurabilityPercent <= 0 && !hasName();
     }
 
-    
     public boolean isOnlyPlain() {
         return cmd != null && cmd == NO_CMD
                 && (enchants == null || enchants.isEmpty()) && minDurabilityPercent <= 0 && !hasName();
@@ -71,7 +66,6 @@ public class ItemFilter {
         return true;
     }
 
-    
     public int score(ItemStack stack) {
         int s = 0;
         if (enchants != null)
@@ -79,15 +73,13 @@ public class ItemFilter {
         return s + durabilityPercent(stack);
     }
 
-    
     public static int cmdOf(ItemStack stack) {
         CustomModelDataComponent c = stack.get(DataComponentTypes.CUSTOM_MODEL_DATA);
         if (c == null) return NO_CMD;
-        Float first = c.getFloat(0);
-        return first == null ? NO_CMD : Math.round(first);
+        List<Float> floats = c.floats();
+        return floats == null || floats.isEmpty() ? NO_CMD : Math.round(floats.get(0));
     }
 
-    
     public static ItemFilter identityOf(ItemStack stack, boolean withEnchants) {
         ItemFilter f = new ItemFilter();
         int c = cmdOf(stack);
@@ -105,7 +97,6 @@ public class ItemFilter {
         return f;
     }
 
-    
     public static ItemFilter fromStack(ItemStack stack) {
         ItemFilter f = new ItemFilter();
         collect(stack.getOrDefault(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT), f);
@@ -144,10 +135,10 @@ public class ItemFilter {
                 : String.valueOf(level);
     }
 
-    private static int durabilityPercent(ItemStack stack) {
+    public static int durabilityPercent(ItemStack stack) {
         if (!stack.isDamageable()) return 100;
         int max = stack.getMaxDamage();
-        return max <= 0 ? 100 : (max - stack.getDamage()) * 100 / max;
+        return max <= 0 ? 100 : Math.clamp((max - (long) stack.getDamage()) * 100 / max, 1, 100);
     }
 
     private static int levelOf(ItemStack stack, String id) {
@@ -164,3 +155,4 @@ public class ItemFilter {
         return 0;
     }
 }
+

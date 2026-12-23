@@ -1,0 +1,52 @@
+name: Bug report / Ошибка
+description: Report unexpected behavior or a crash. Опиши ошибку или вылет.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "English or Russian is welcome. Можно писать по-русски."
+  - type: dropdown
+    id: minecraft
+    attributes:
+      label: Minecraft
+      options: ["1.21", "1.21.4", "1.21.8", "1.21.11", "26.1", "Other / Другая"]
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: AutoSwap release / Сборка AutoSwap
+      description: "Link to the Modrinth release or give the file name and date. Укажи ссылку на релиз или имя файла и дату."
+    validations:
+      required: true
+  - type: input
+    id: fabric
+    attributes:
+      label: Fabric Loader, Fabric API, other mods / Другие моды
+      description: "Include versions if known. По возможности укажи версии."
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Where does it happen? / Где возникает ошибка?
+      multiple: true
+      options: ["Singleplayer / Одиночная игра", "Multiplayer / Сервер", "Startup or menus / Запуск или меню"]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Как повторить
+      description: "Include the items, slots, filters and keybinds involved. Укажи предметы, слоты, фильтры и клавиши."
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual result / Что ожидалось и что произошло
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or log excerpt / Скриншоты или фрагмент лога
+      description: "Remove tokens, private messages, server addresses and personal details first. Удали токены, переписку, адреса серверов и личные данные."
