@@ -4,9 +4,11 @@
   "package": "org.funtown.autoswap.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "EntityMixin",
+    "InputMixin",
     "InputAccessor",
-    "KeyboardInputMixin"
+    "KeyboardInputMixin",
+    "EntityMixin",
+    "InGameHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1

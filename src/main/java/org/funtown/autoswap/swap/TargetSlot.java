@@ -50,3 +50,4 @@ public enum TargetSlot {
         return v[(ordinal() - 1 + v.length) % v.length];
     }
 }
+

@@ -24,10 +24,7 @@ import java.util.Random;
 public class SwapExecutor {
 
     private enum State { IDLE, SWAPPING }
-
-    
     private enum Mode { OFFHAND, TO_HOTBAR, DIRECT, VIA_HOTBAR }
-
     private static final Random RANDOM = new Random();
 
     private static final int  STEP_CLOSE         = 99;
@@ -53,14 +50,11 @@ public class SwapExecutor {
     private static int  clicks = 0;
     private static Item toEquip = null;
 
-    private static final List<ItemStack> hudIcons = new ArrayList<>();
-    private static final List<String>    hudNames = new ArrayList<>();
-
+    private static ItemStack currentFromStack = ItemStack.EMPTY;
+    private static final List<SwapHud.SwapRecord> hudSwaps = new ArrayList<>();
     public static boolean isSwapActive() {
         return state != State.IDLE;
     }
-
-    
     public static void noteAction() {
         lastActionMs = System.currentTimeMillis();
     }
@@ -89,20 +83,17 @@ public class SwapExecutor {
         queue.clear();
         for (SwapEntry entry : entries)
             for (SwapPair pair : entry.pairs) queue.add(pair);
-        hudIcons.clear();
-        hudNames.clear();
+        hudSwaps.clear();
         step   = 0;
         clicks = 0;
 
         int extra = 0;
 
-        
         if (client.player.isUsingItem()) {
             client.interactionManager.stopUsingItem(client.player);
             extra += USING_ITEM_WAIT;
         }
 
-        
         if (now - lastActionMs < RECENT_ACTION_MS) {
             extra += RECENT_ACTION_WAIT;
         }
@@ -186,6 +177,7 @@ public class SwapExecutor {
         PlayerInventory inv     = client.player.getInventory();
         int             tgtSlot = resolveTargetSlot(client, pair.targetSlot);
         ItemStack       inSlot  = client.player.playerScreenHandler.getSlot(tgtSlot).getStack();
+        currentFromStack = (inSlot != null && !inSlot.isEmpty()) ? inSlot.copy() : ItemStack.EMPTY;
 
         ItemFilter fA = pair.filterA, fB = pair.filterB;
         int excludeInv = (tgtSlot >= 36 && tgtSlot <= 44) ? tgtSlot - 36 : -1;
@@ -193,12 +185,9 @@ public class SwapExecutor {
         boolean aOn = ItemMatcher.matches(inSlot, itemA, fA);
         boolean bOn = ItemMatcher.matches(inSlot, itemB, fB);
 
-        
         int candA = itemA == null ? -1 : ItemMatcher.findBest(inv, itemA, fA, excludeInv);
         int candB = itemB == null ? -1 : ItemMatcher.findBest(inv, itemB, fB, excludeInv);
 
-        
-        
         boolean wantB;
         if (aOn && bOn)  wantB = candB != -1 || candA == -1;
         else if (aOn)    wantB = true;
@@ -210,7 +199,7 @@ public class SwapExecutor {
         toEquip = null;
 
         if (want == null) {
-            
+
             if (!aOn && !bOn) {
                 Item any = itemA != null ? itemA : itemB;
                 if (any != null) SwapHud.showNotFound(name(any));
@@ -246,20 +235,23 @@ public class SwapExecutor {
     }
 
     private static void recordHud() {
-        hudIcons.add(new ItemStack(toEquip));
-        hudNames.add(name(toEquip));
+        ItemStack toStack = (toEquip != null) ? new ItemStack(toEquip) : ItemStack.EMPTY;
+        hudSwaps.add(new SwapHud.SwapRecord(currentFromStack, toStack));
     }
 
     private static void finish(MinecraftClient client) {
-        
+
         if (clicks > 0 && client.player != null) {
             client.player.networkHandler.sendPacket(
                     new CloseHandledScreenC2SPacket(client.player.playerScreenHandler.syncId));
         }
-        if (!hudIcons.isEmpty() && AutoSwapConfig.getInstance().settings.showActionBar)
-            SwapHud.showSuccess(hudIcons, hudNames);
+        if (!hudSwaps.isEmpty() && AutoSwapConfig.getInstance().settings.showActionBar) {
+            SwapHud.showSwaps(hudSwaps);
+        }
         AutoSwapMod.LOGGER.info("[AutoSwap] swap done, {} click(s)", clicks);
         queue.clear();
+        hudSwaps.clear();
+        currentFromStack = ItemStack.EMPTY;
         step   = 0;
         clicks = 0;
         lastSwapTime = System.currentTimeMillis();
@@ -268,8 +260,8 @@ public class SwapExecutor {
 
     private static void abort(MinecraftClient client) {
         queue.clear();
-        hudIcons.clear();
-        hudNames.clear();
+        hudSwaps.clear();
+        currentFromStack = ItemStack.EMPTY;
         step   = 0;
         clicks = 0;
         state  = State.IDLE;
@@ -299,3 +291,4 @@ public class SwapExecutor {
 
     private static int invToScreen(int i) { return i < 9 ? 36 + i : i; }
 }
+

@@ -7,27 +7,28 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(Input.class)
 public interface InputAccessor {
 
-    @Accessor("pressingForward")
-    void setPressingForward(boolean value);
-
-    @Accessor("pressingBack")
-    void setPressingBack(boolean value);
-
-    @Accessor("pressingLeft")
-    void setPressingLeft(boolean value);
-
-    @Accessor("pressingRight")
-    void setPressingRight(boolean value);
+    @Accessor("movementSideways")
+    void setMovementSideways(float v);
 
     @Accessor("movementForward")
-    void setMovementForward(float value);
+    void setMovementForward(float v);
 
-    @Accessor("movementSideways")
-    void setMovementSideways(float value);
+    @Accessor("pressingForward")
+    void setPressingForward(boolean v);
+
+    @Accessor("pressingBack")
+    void setPressingBack(boolean v);
+
+    @Accessor("pressingLeft")
+    void setPressingLeft(boolean v);
+
+    @Accessor("pressingRight")
+    void setPressingRight(boolean v);
 
     @Accessor("jumping")
-    void setJumping(boolean value);
+    void setJumping(boolean v);
 
     @Accessor("sneaking")
-    void setSneaking(boolean value);
+    void setSneaking(boolean v);
 }
+

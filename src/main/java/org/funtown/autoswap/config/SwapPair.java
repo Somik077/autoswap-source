@@ -10,12 +10,16 @@ public class SwapPair {
     public String     itemId     = "minecraft:air";
     public String     itemId2    = "minecraft:air";
     public TargetSlot targetSlot = TargetSlot.CHESTPLATE;
-
-    
     public ItemFilter filterA = null;
     public ItemFilter filterB = null;
 
-    
+    public SwapPair() {}
+
+    public SwapPair(String itemId, String itemId2, TargetSlot targetSlot) {
+        this.itemId = itemId != null ? itemId : "minecraft:air";
+        this.itemId2 = itemId2 != null ? itemId2 : "minecraft:air";
+        this.targetSlot = targetSlot != null ? targetSlot : TargetSlot.HELD;
+    }
 
     public String getItemAName() { return displayName(itemId); }
     public String getItemBName() { return displayName(itemId2); }
@@ -29,3 +33,4 @@ public class SwapPair {
         } catch (Exception e) { return id; }
     }
 }
+

@@ -2,12 +2,16 @@ package org.funtown.autoswap.screen;
 
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.util.InputUtil;
 import org.funtown.autoswap.config.ItemFilter;
 import org.funtown.autoswap.config.ModTranslation;
+import org.funtown.autoswap.ui.component.UIButton;
+import org.funtown.autoswap.ui.component.UIScrollArea;
+import org.funtown.autoswap.ui.component.UITextInput;
+import org.funtown.autoswap.ui.font.Fonts;
+import org.funtown.autoswap.ui.font.IconGlyphs;
+import org.funtown.autoswap.ui.render.ColorPalette;
+import org.funtown.autoswap.ui.render.MinecraftDrawAdapter;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -34,18 +38,18 @@ public class EnchantPickerScreen extends Screen {
             "minecraft:binding_curse", "minecraft:vanishing_curse"
     };
 
-    private static final int ROW_H = 13, PAD = 8;
-
-    private final Screen           parent;
+    private final Screen parent;
     private final Consumer<String> callback;
-    private final List<String>     all = new ArrayList<>();
-    private List<String>           filtered;
-    private TextFieldWidget        searchField;
-    private int                    scroll = 0;
+    private final List<String> all = new ArrayList<>();
+    private List<String> filtered;
+
+    private UITextInput searchInput;
+    private UIScrollArea scrollArea;
+    private UIButton cancelBtn;
 
     public EnchantPickerScreen(Screen parent, Consumer<String> callback) {
         super(ModTranslation.t("autoswap.screen.enchant.title"));
-        this.parent   = parent;
+        this.parent = parent;
         this.callback = callback;
         all.addAll(Arrays.asList(VANILLA));
         all.sort((a, b) -> ItemFilter.enchantName(a).compareToIgnoreCase(ItemFilter.enchantName(b)));
@@ -54,81 +58,134 @@ public class EnchantPickerScreen extends Screen {
 
     @Override
     protected void init() {
-        searchField = new TextFieldWidget(textRenderer, width / 2 - 110, PAD + 16, 220, 20,
-                ModTranslation.t("autoswap.screen.picker.search"));
-        searchField.setMaxLength(64);
-        searchField.setPlaceholder(ModTranslation.t("autoswap.screen.picker.search")
-                .copy().formatted(net.minecraft.util.Formatting.DARK_GRAY));
-        searchField.setChangedListener(q -> {
-            scroll = 0;
-            String query = q.trim().toLowerCase(Locale.ROOT);
-            filtered = new ArrayList<>();
-            for (String id : all) {
-                if (query.isEmpty()
-                        || ItemFilter.enchantName(id).toLowerCase(Locale.ROOT).contains(query)
-                        || id.contains(query)) filtered.add(id);
-            }
-        });
-        addDrawableChild(searchField);
-        setInitialFocus(searchField);
-        addDrawableChild(ButtonWidget.builder(ModTranslation.t("autoswap.screen.picker.cancel"),
-                btn -> client.setScreen(parent)
-        ).dimensions(width / 2 - 50, height - PAD - 20, 100, 20).build());
-    }
+        float winW = Math.min(width - 24, 340);
+        float winH = Math.min(height - 24, 340);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
 
-    private int listTop()    { return PAD + 16 + 20 + PAD; }
-    private int listBottom() { return height - PAD - 20 - PAD; }
-    private int visibleRows() { return Math.max(1, (listBottom() - listTop()) / ROW_H); }
-    private int maxScroll()  { return Math.max(0, filtered.size() - visibleRows()); }
+        searchInput = new UITextInput(
+                winX + 14, winY + 36, winW - 28, 20,
+                ModTranslation.get("autoswap.screen.picker.search"),
+                q -> {
+                    String query = q.trim().toLowerCase(Locale.ROOT);
+                    filtered = new ArrayList<>();
+                    for (String id : all) {
+                        String name = ItemFilter.enchantName(id).toLowerCase(Locale.ROOT);
+                        if (query.isEmpty() || name.contains(query) || id.toLowerCase(Locale.ROOT).contains(query)) {
+                            filtered.add(id);
+                        }
+                    }
+                }
+        ).setIcon(IconGlyphs.SEARCH);
+        searchInput.setFocused(true);
+
+        float listY = winY + 62;
+        float listH = winH - 62 - 36;
+        scrollArea = new UIScrollArea(winX + 14, listY, winW - 28, listH);
+
+        cancelBtn = new UIButton(
+                ModTranslation.get("autoswap.screen.picker.cancel"),
+                winX + (winW - 90) / 2.0f, winY + winH - 28, 90, 20,
+                () -> client.setScreen(parent)
+        ).setIcon(IconGlyphs.CLOSE).setVariant(UIButton.Variant.SECONDARY);
+    }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        renderBackground(ctx, mouseX, mouseY, delta);
-        super.render(ctx, mouseX, mouseY, delta);
-        ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, PAD, 0xFFFFFFFF);
+        MinecraftDrawAdapter r = new MinecraftDrawAdapter(ctx);
 
-        int x = width / 2 - 110;
-        for (int row = 0; row < visibleRows(); row++) {
-            int idx = scroll + row;
-            if (idx >= filtered.size()) break;
-            int y = listTop() + row * ROW_H;
-            boolean hov = mouseX >= x && mouseX < x + 220 && mouseY >= y && mouseY < y + ROW_H;
-            if (hov) ctx.fill(x, y, x + 220, y + ROW_H, 0x40FFFFFF);
-            ctx.drawTextWithShadow(textRenderer, Text.literal(ItemFilter.enchantName(filtered.get(idx))),
-                    x + 3, y + 3, 0xFFFFFFFF);
+        float winW = Math.min(width - 24, 340);
+        float winH = Math.min(height - 24, 340);
+        float winX = (width - winW) / 2.0f;
+        float winY = (height - winH) / 2.0f;
+
+        r.fill(0, 0, width, height, ColorPalette.OVERLAY_BG);
+
+        r.drawRoundedRect(winX, winY, winW, winH, 12.0f, ColorPalette.WINDOW_BG);
+        r.drawRoundedOutline(winX, winY, winW, winH, 12.0f, 1.0f, ColorPalette.BORDER_DEFAULT);
+
+        r.drawText(title, winX + 16, winY + 14, ColorPalette.TEXT_PRIMARY, true);
+
+        searchInput.render(r, mouseX, mouseY, delta);
+
+        float itemH = 20.0f;
+        float totalH = filtered.size() * (itemH + 4.0f);
+        scrollArea.setContentHeight(totalH);
+
+        scrollArea.beginRender(r);
+        float startY = scrollArea.getY() - scrollArea.getScrollOffset();
+
+        for (int i = 0; i < filtered.size(); i++) {
+            String id = filtered.get(i);
+            float iy = startY + i * (itemH + 4.0f);
+
+            if (iy + itemH < scrollArea.getY() || iy > scrollArea.getY() + scrollArea.getHeight()) continue;
+
+            boolean hov = scrollArea.isHovered(mouseX, mouseY) && mouseX >= scrollArea.getX() && mouseX <= scrollArea.getX() + scrollArea.getWidth()
+                    && mouseY >= iy && mouseY <= iy + itemH;
+
+            int bg = hov ? ColorPalette.CARD_BG_HOVER : ColorPalette.CARD_BG;
+            int border = hov ? ColorPalette.BORDER_FOCUS : ColorPalette.BORDER_DEFAULT;
+
+            r.drawRoundedRect(scrollArea.getX(), iy, scrollArea.getWidth(), itemH, 6.0f, bg);
+            r.drawRoundedOutline(scrollArea.getX(), iy, scrollArea.getWidth(), itemH, 6.0f, 1.0f, border);
+
+            r.drawText(ItemFilter.enchantName(id), scrollArea.getX() + 8, iy + 6, hov ? ColorPalette.TEXT_ACCENT : ColorPalette.TEXT_PRIMARY, false);
         }
+
+        scrollArea.endRender(r);
+        scrollArea.render(r, mouseX, mouseY, delta);
+
+        cancelBtn.render(r, mouseX, mouseY, delta);
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true;
-        int x = width / 2 - 110;
-        if (mx < x || mx >= x + 220) return false;
-        for (int row = 0; row < visibleRows(); row++) {
-            int idx = scroll + row;
-            if (idx >= filtered.size()) break;
-            int y = listTop() + row * ROW_H;
-            if (my >= y && my < y + ROW_H) {
-                callback.accept(filtered.get(idx));
-                client.setScreen(parent);
-                return true;
+    public boolean mouseClicked(double mx, double my, int btn) {
+
+        if (searchInput.mouseClicked(mx, my, btn)) return true;
+        if (cancelBtn.mouseClicked(mx, my, btn)) return true;
+
+        if (scrollArea.isHovered(mx, my)) {
+            float itemH = 20.0f;
+            float startY = scrollArea.getY() - scrollArea.getScrollOffset();
+
+            for (int i = 0; i < filtered.size(); i++) {
+                float iy = startY + i * (itemH + 4.0f);
+                if (mx >= scrollArea.getX() && mx <= scrollArea.getX() + scrollArea.getWidth() && my >= iy && my <= iy + itemH && btn == 0) {
+                    UIButton.playClickSound();
+                    callback.accept(filtered.get(i));
+                    client.setScreen(parent);
+                    return true;
+                }
             }
         }
-        return false;
+
+        if (scrollArea.mouseClicked(mx, my, btn)) return true;
+
+        return super.mouseClicked(mx, my, btn);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double h, double v) {
-        scroll = MathHelper.clamp(scroll - (int) Math.signum(v) * 2, 0, maxScroll());
-        return true;
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (scrollArea.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)) return true;
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (searchInput.keyPressed(keyCode, scanCode, modifiers)) return true;
+        InputUtil.Key key = InputUtil.fromKeyCode(keyCode, scanCode);
+        if (key.getCode() == GLFW.GLFW_KEY_ESCAPE) {
             client.setScreen(parent);
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
+
+    @Override
+    public boolean charTyped(char chr, int mod) {
+        if (searchInput.charTyped(chr, mod)) return true;
+        return super.charTyped(chr, mod);
+    }
 }
+

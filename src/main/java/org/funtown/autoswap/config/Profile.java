@@ -10,3 +10,4 @@ public class Profile {
     public Profile() {}
     public Profile(String name) { this.name = name; }
 }
+

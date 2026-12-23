@@ -9,9 +9,12 @@ import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.ItemStack;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.util.ActionResult;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.TypedActionResult;
 import org.funtown.autoswap.config.AutoSwapConfig;
 import org.funtown.autoswap.config.AutoSwapSettings;
@@ -20,14 +23,19 @@ import org.funtown.autoswap.config.SwapEntry;
 import org.funtown.autoswap.hud.SwapHud;
 import org.funtown.autoswap.radial.RadialMenu;
 import org.funtown.autoswap.radial.RadialRenderer;
+import org.funtown.autoswap.screen.AutoSwapConfigScreen;
 import org.funtown.autoswap.swap.SwapExecutor;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.*;
 
 @Environment(EnvType.CLIENT)
 public class AutoSwapClient implements ClientModInitializer {
 
-    
+    public static final String AUTOSWAP_CATEGORY = "key.category.autoswap";
+    public static KeyBinding openMenuKeyBinding;
+    public static KeyBinding quickBindKeyBinding;
+
     private static boolean handBlocked() {
         return SwapExecutor.isSwapActive() || RadialMenu.isOpen();
     }
@@ -42,17 +50,31 @@ public class AutoSwapClient implements ClientModInitializer {
             AutoSwapConfig.save();
         }
         ModTranslation.load(settings.language);
+        org.funtown.autoswap.ui.render.ColorPalette.reload();
 
-        
+        openMenuKeyBinding = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.autoswap.open_menu",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_RIGHT_SHIFT,
+                AUTOSWAP_CATEGORY
+        ));
+
+        quickBindKeyBinding = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.autoswap.quick_bind",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_UNKNOWN,
+                AUTOSWAP_CATEGORY
+        ));
+
         ClientPreAttackCallback.EVENT.register((client, player, clickCount) -> {
             if (handBlocked()) return true;
             SwapExecutor.noteAction();
             return false;
         });
         UseItemCallback.EVENT.register((player, world, hand) -> {
-            if (handBlocked()) return TypedActionResult.fail(ItemStack.EMPTY);
+            if (handBlocked()) return TypedActionResult.fail(player.getStackInHand(hand));
             SwapExecutor.noteAction();
-            return TypedActionResult.pass(ItemStack.EMPTY);
+            return TypedActionResult.pass(player.getStackInHand(hand));
         });
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             if (handBlocked()) return ActionResult.FAIL;
@@ -67,6 +89,18 @@ public class AutoSwapClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
+
+            if (openMenuKeyBinding != null) {
+                while (openMenuKeyBinding.wasPressed()) {
+                    client.setScreen(new AutoSwapConfigScreen(null));
+                }
+            }
+
+            if (quickBindKeyBinding != null) {
+                while (quickBindKeyBinding.wasPressed()) {
+                    client.setScreen(new org.funtown.autoswap.screen.QuickBindScreen(null));
+                }
+            }
 
             SwapExecutor.tick(client);
             SwapHud.tick();
@@ -104,3 +138,4 @@ public class AutoSwapClient implements ClientModInitializer {
         return "en_us";
     }
 }
+
