@@ -13,7 +13,13 @@ public class SwapPair {
     public ItemFilter filterA = null;
     public ItemFilter filterB = null;
 
-    
+    public SwapPair() {}
+
+    public SwapPair(String itemId, String itemId2, TargetSlot targetSlot) {
+        this.itemId = itemId != null ? itemId : "minecraft:air";
+        this.itemId2 = itemId2 != null ? itemId2 : "minecraft:air";
+        this.targetSlot = targetSlot != null ? targetSlot : TargetSlot.HELD;
+    }
 
     public String getItemAName() { return displayName(itemId); }
     public String getItemBName() { return displayName(itemId2); }

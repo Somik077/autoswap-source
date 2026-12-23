@@ -1,13 +1,27 @@
-# gradle
-build/
+# Gradle, Loom and local game instances
 .gradle/
+build/
+out/
 classes/
+run/
+remappedSrc/
+*.log
+*.zip
+*.jar
+!gradle-wrapper.jar
+__pycache__/
+*.pyc
 
-# ide
+# Local configuration and editor files
 .idea/
 *.iml
 .vscode/
-
-# minecraft dev env
-run/
-remappedSrc/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.jks
+*.keystore
+.workbuddy-ai/
+release_jars/
+font_preview.png

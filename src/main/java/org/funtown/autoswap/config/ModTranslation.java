@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
-
 public class ModTranslation {
 
     private static final Gson GSON = new Gson();
@@ -20,7 +19,7 @@ public class ModTranslation {
     public static void load(String language) {
         Map<String, String> loaded = readFile(language);
         if (loaded.isEmpty() && !"en_us".equals(language)) {
-            loaded = readFile("en_us"); 
+            loaded = readFile("en_us");
         }
         strings = loaded;
     }

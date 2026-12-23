@@ -54,7 +54,6 @@ public final class RadialMenu {
 
         boolean keyDown = cfg.isKeyDown(client);
 
-        
         if (client.currentScreen != null) {
             open = false;
             prevKey = keyDown;
@@ -128,3 +127,4 @@ public final class RadialMenu {
         return GLFW.glfwGetMouseButton(client.getWindow().getHandle(), button) == GLFW.GLFW_PRESS;
     }
 }
+

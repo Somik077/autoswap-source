@@ -18,3 +18,4 @@ public interface InputAccessor {
     @Accessor("movementVector")
     void setMovementVector(Vec2f vec);
 }
+

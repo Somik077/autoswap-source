@@ -48,3 +48,4 @@ public class RadialConfig {
         return getKey().getLocalizedText().getString();
     }
 }
+

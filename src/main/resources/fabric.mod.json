@@ -20,18 +20,12 @@
     ],
     "client": [
       "org.funtown.autoswap.AutoSwapClient"
-    ],
-    "modmenu": [
-      "org.funtown.autoswap.ModMenuIntegration"
     ]
   },
   "depends": {
     "fabricloader": ">=0.15.0",
     "fabric-api": "*",
     "minecraft": "~1.21.11"
-  },
-  "suggests": {
-    "modmenu": "*"
   },
   "mixins": [
     "autoswap.mixins.json"

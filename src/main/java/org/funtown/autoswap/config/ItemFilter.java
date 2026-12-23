@@ -135,10 +135,10 @@ public class ItemFilter {
                 : String.valueOf(level);
     }
 
-    private static int durabilityPercent(ItemStack stack) {
+    public static int durabilityPercent(ItemStack stack) {
         if (!stack.isDamageable()) return 100;
         int max = stack.getMaxDamage();
-        return max <= 0 ? 100 : (max - stack.getDamage()) * 100 / max;
+        return max <= 0 ? 100 : Math.clamp((max - (long) stack.getDamage()) * 100 / max, 1, 100);
     }
 
     private static int levelOf(ItemStack stack, String id) {
@@ -155,3 +155,4 @@ public class ItemFilter {
         return 0;
     }
 }
+

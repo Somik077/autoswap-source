@@ -89,3 +89,4 @@ public class RadialSlot {
         return filter != null && !filter.isEmpty() && !filter.isOnlyPlain();
     }
 }
+
